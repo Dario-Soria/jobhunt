@@ -1,0 +1,52 @@
+# Perfil sintético para tests (no son datos reales).
+name: Jane Doe
+first_name: Jane
+last_name: Doe
+headline: AI Solutions Engineer
+email: jane.doe@example.com
+phone: "+54 11 0000-0000"
+location: Buenos Aires, Argentina
+country: Argentina
+timezone: UTC-3
+summary: Solutions Engineer with 12 years in enterprise software who builds LLM support agents.
+links:
+  linkedin: https://www.linkedin.com/in/janedoe/
+  github: https://github.com/janedoe
+  portfolio: [https://example.com]
+languages:
+  - {language: English, level: Fluent}
+  - {language: Spanish, level: Native}
+skills: [Solutions Engineering, Pre-Sales Engineering, AI Agents, Voice AI, Python]
+stack: [Python, AWS, Anthropic Claude]
+experience:
+  - company: DevRev
+    title: AI Solutions Engineer
+    start: Mar 2025
+    end: Nov 2026
+    location: Buenos Aires
+    bullets:
+      - {text: Built an AI customer-support agent integrating order and shipping APIs., tags: [agents]}
+      - {text: Built voice AI agents for enterprise customers., tags: [voice]}
+      - {text: Led technical discovery and PoCs with Sales., tags: [presales]}
+  - company: Fortra (formerly HelpSystems)
+    title: Senior Manager, Professional Services
+    start: May 2012
+    end: Jan 2025
+    location: Buenos Aires
+    bullets:
+      - {text: Led multi-region RPA implementation teams., tags: [rpa]}
+projects:
+  - name: Acme Bot
+    url: https://example.com/bot
+    bullets:
+      - {text: Shipped a WhatsApp support bot used by 90 brands., tags: [product]}
+education: [Universidad Tecnológica Nacional (UTN) — Coursework in Systems Engineering]
+certifications: [Scrum Foundation]
+work_authorization:
+  authorized_in_role_country: "Yes"
+  requires_sponsorship: "No"
+  status: "Citizen (Argentina)"
+standard_answers:
+  how_did_you_hear: "Company careers page | Careers page | Company website | Job board"
+  english_level: Fluent
+  relocation: ""

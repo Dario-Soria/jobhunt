@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>{{ subject }}</title>
+<style>
+ body{font-family:Segoe UI,Arial,sans-serif;color:#1d1d1f;max-width:860px;margin:0 auto;padding:16px;font-size:14px}
+ h1{font-size:20px;margin:0 0 4px} h2{font-size:16px;margin:22px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}
+ .muted{color:#666} .tag{display:inline-block;background:#eef;border-radius:4px;padding:0 6px;margin-right:4px;font-size:12px}
+ .warn{background:#fff4e5} .ok{background:#e9f7ef} table{border-collapse:collapse;width:100%}
+ td,th{text-align:left;padding:6px;border-bottom:1px solid #eee;vertical-align:top}
+ pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;border-radius:4px;font-family:inherit}
+ .shadow{background:#f0f0ff;padding:6px 10px;border-radius:4px}
+</style></head><body>
+<h1>{{ subject }}</h1>
+<p class="muted">Período: {{ since }} → {{ until }}{% if shadow_any %} · <span class="shadow">MODO SOMBRA activo ({{ shadow_channels|join(", ") }}): nada de esto se envió de verdad.</span>{% endif %}</p>
+{% if stop_active %}<p class="warn"><b>Interruptor de emergencia activo</b> (archivo STOP): no salió ningún envío.</p>{% endif %}
+{% if notes %}<ul>{% for n in notes %}<li class="warn">{{ n }}</li>{% endfor %}</ul>{% endif %}
+
+{% if replies %}
+<h2>🔔 Respuestas detectadas ({{ replies|length }})</h2>
+<table>{% for r in replies %}<tr class="ok"><td><b>{{ r.company }}</b> — {{ r.title }}<br><span class="muted">{{ r.at }}</span></td><td><a href="{{ r.url }}">aviso</a></td></tr>{% endfor %}</table>
+{% endif %}
+
+<h2>{% if shadow_any %}Habría enviado{% else %}Enviado{% endif %} ({{ deliveries|length }})</h2>
+{% if deliveries %}<table>
+{% for d in deliveries %}<tr><td><b>{{ d.company }}</b> — {{ d.title }}<br>
+<span class="tag">{{ d.channel }}</span><span class="tag">{{ d.status }}</span>{% if d.recipient %}<span class="muted">→ {{ d.recipient }}</span>{% endif %}
+{% if d.preview %}<pre>{{ d.preview }}</pre>{% endif %}</td>
+<td><a href="{{ d.url }}">aviso</a>{% if d.screenshot %}<br><span class="muted">captura: {{ d.screenshot }}</span>{% endif %}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted">Nada.</p>{% endif %}
+
+<h2>Cola manual ({{ manual|length }})</h2>
+{% if manual %}<table>
+{% for m in manual %}<tr><td><b>{{ m.company }}</b> — {{ m.title }} <span class="tag">seg {{ m.segment }}</span><span class="tag">{{ m.score }}</span><br>
+<span class="muted">#{{ m.id }} · {{ m.channel }} · {{ m.reason }}</span>{% if m.details %}<br><span class="muted">{{ m.details }}</span>{% endif %}</td>
+<td><a href="{{ m.link }}">completar</a></td></tr>{% endfor %}
+</table><p class="muted">Cuando termines uno: <code>jobhunt queue done &lt;id&gt;</code></p>{% else %}<p class="muted">Vacía.</p>{% endif %}
+
+<h2>Mensajes de LinkedIn para copiar ({{ linkedin|length }})</h2>
+{% for l in linkedin %}<p><b>{{ l.company }}</b> — {{ l.title }} · para <b>{{ l.target }}</b>{% if l.profile_url %} (<a href="{{ l.profile_url }}">perfil</a>){% endif %} <span class="tag">{{ l.kind }}</span></p><pre>{{ l.content }}</pre>{% else %}<p class="muted">Ninguno.</p>{% endfor %}
+
+<h2>Oportunidades calificadas nuevas ({{ qualified|length }})</h2>
+{% if qualified %}<table>
+{% for q in qualified %}<tr><td><b>{{ q.company }}</b> — {{ q.title }} <span class="tag">seg {{ q.segment }}</span><span class="tag">{{ q.score }}</span>{% for f in q.flags %}<span class="tag">{{ f }}</span>{% endfor %}<br>
+<span class="muted">{{ q.location }} · vía {{ q.sources|join(", ") }}</span><br>{{ q.justification }}</td><td><a href="{{ q.url }}">aviso</a></td></tr>{% endfor %}
+</table>{% else %}<p class="muted">Ninguna.</p>{% endif %}
+
+{% if pending %}<h2>Pasaron los filtros, esperando puntaje ({{ pending|length }})</h2>
+<p class="muted">Cumplen rol, seniority y ubicación por reglas. Se puntúan cuando haya credenciales de Claude o presupuesto.</p>
+<table>{% for q in pending %}<tr><td><b>{{ q.company }}</b> — {{ q.title }}{% for f in q.flags %} <span class="tag">{{ f }}</span>{% endfor %}<br>
+<span class="muted">{{ q.location }} · vía {{ q.sources|join(", ") }}</span></td><td><a href="{{ q.url }}">aviso</a></td></tr>{% endfor %}</table>
+{% endif %}
+
+{% if proposed %}<h2>Empresas propuestas para el registro ({{ proposed|length }})</h2>
+<ul>{% for p in proposed %}<li><b>{{ p.name }}</b> (seg {{ p.segment }}, vía {{ p.origin }}) — {{ p.note }}</li>{% endfor %}</ul>
+<p class="muted">Aprobar: <code>jobhunt companies approve "Nombre"</code> · Rechazar: <code>jobhunt companies reject "Nombre"</code></p>{% endif %}
+
+<h2>Fuentes</h2>
+<table>{% for s in sources %}<tr{% if s.error %} class="warn"{% endif %}><td>{{ s.source }}</td><td>{{ s.fetched }} avisos</td><td class="muted">{{ s.error or "" }}</td></tr>{% endfor %}</table>
+<p class="muted">Avisos de Remote OK: fuente <a href="https://remoteok.com">Remote OK</a>.</p>
+
+<h2>Métricas</h2>
+<ul>
+<li>Avisos vistos: {{ metrics.seen }} · nuevos: {{ metrics.new }} · cerrados: {{ metrics.closed }}</li>
+<li>Descartados por reglas: {{ metrics.rules_discarded }} · por puntaje bajo umbral: {{ metrics.below_threshold }} · pendientes de LLM: {{ metrics.pending_llm }}</li>
+<li>Puntuados: {{ metrics.scored }} · calificados: {{ metrics.qualified }}</li>
+<li>Costo LLM hoy: USD {{ "%.4f"|format(metrics.llm_cost_today) }} (tope USD {{ "%.2f"|format(metrics.llm_budget) }})</li>
+</ul>
+</body></html>

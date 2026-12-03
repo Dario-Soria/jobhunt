@@ -1,0 +1,64 @@
+"""Elegibilidad ambigua y puntaje de encaje con el modelo chico (design D4)."""
+from __future__ import annotations
+
+from jobhunt.llm import LLM, obj
+from jobhunt.profile import Profile
+
+MAX_DESC = 24000
+
+ELIGIBILITY_SCHEMA = obj(
+    {
+        "eligible": {"type": "boolean"},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "reason": {"type": "string"},
+    }
+)
+
+SCORE_SCHEMA = obj(
+    {
+        "score": {"type": "integer"},
+        "justification": {"type": "string"},
+        "matches": {"type": "array", "items": {"type": "string"}},
+        "gaps": {"type": "array", "items": {"type": "string"}},
+        "seniority_ok": {"type": "boolean"},
+        "segment": {"type": "integer", "enum": [0, 1, 2, 3, 4, 5]},
+        "customer_facing_ai_role": {"type": "boolean"},
+    }
+)
+
+ELIGIBILITY_SYSTEM = (
+    "You decide whether a remote job posting is open to a candidate who lives and works from Buenos Aires, Argentina "
+    "(UTC-3), without visa sponsorship or relocation. Eligible means the posting accepts candidates in Argentina, LATAM, "
+    "the Americas, or anywhere, or only requires overlap with US time zones. Not eligible means it restricts candidates "
+    "to specific countries that exclude Argentina, requires US/EU work authorization, residency or citizenship, or is "
+    "on-site/hybrid. When the posting says only 'Remote' with no restriction anywhere in the text, answer eligible with "
+    "low confidence."
+)
+
+SCORE_SYSTEM = (
+    "You are a precise technical recruiter. Score how well the candidate fits the job from 0 to 100, using only the "
+    "candidate facts given. 90+ = near-perfect fit, 75-89 = strong fit worth applying, 50-74 = partial, <50 = poor. "
+    "Weigh: customer-facing AI/LLM agent work, pre-sales/solutions engineering, integrations, seniority, and any hard "
+    "requirements the candidate lacks. Segment: 1 AI agents for customer support/CX, 2 voice AI, 3 agentic automation / "
+    "iPaaS, 4 YC or seed-stage startup, 5 part-time or contract role, 0 other. Use the lowest applicable number. "
+    "Write justification, matches and gaps in Spanish, briefly."
+)
+
+
+def _job_block(job: dict) -> str:
+    desc = (job.get("description") or "")[:MAX_DESC]
+    return (
+        f"Company: {job['company']}\nTitle: {job['title']}\nLocation: {job.get('location') or ''}\n"
+        f"Remote flag: {job.get('remote')}\nSource: {job.get('primary_source')}\n\nDescription:\n{desc}"
+    )
+
+
+def classify_eligibility(llm: LLM, job: dict) -> dict:
+    return llm.json("small", ELIGIBILITY_SYSTEM, _job_block(job), ELIGIBILITY_SCHEMA, purpose="eligibility", max_tokens=1500, effort="low")
+
+
+def score_job(llm: LLM, profile: Profile, job: dict) -> dict:
+    prompt = f"<candidate>\n{profile.facts_text()}\n</candidate>\n\n<job>\n{_job_block(job)}\n</job>"
+    out = llm.json("small", SCORE_SYSTEM, prompt, SCORE_SCHEMA, purpose="score", max_tokens=3000, effort="low")
+    out["score"] = max(0, min(100, int(out.get("score", 0))))
+    return out

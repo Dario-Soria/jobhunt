@@ -1,0 +1,98 @@
+# Copiá este archivo a config.yaml y ajustalo. config.yaml no se versiona.
+
+data_dir: data                 # perfil, conexiones, base SQLite, CVs y capturas
+stop_file: data/STOP           # si existe, no sale ningún envío
+
+# Modo sombra: recorre todo el flujo pero NO envía. Se apaga por canal.
+shadow_mode:
+  email: true
+  ats: true
+
+thresholds:
+  min_score: 75                # puntaje mínimo para preparar y enviar
+
+limits:
+  applications_per_day: 10
+  emails_per_day: 10
+  company_cooldown_days: 30    # un contacto por empresa cada N días
+  followup_business_days: 6
+  max_followups: 1
+
+  prepare_per_run: 0           # 0 = el doble del tope diario de postulaciones
+
+digest:
+  hour: 15                     # un digest por día, en la primera corrida desde esta hora (local)
+  every_run: false
+
+contacts:
+  verify_smtp: true            # verifica emails deducidos (si tu ISP bloquea el puerto 25, quedan "no verificados")
+
+writing:
+  referral_language: es        # idioma de los pedidos de referido por LinkedIn (es | en)
+
+forms:
+  # La spec manda a la cola manual cualquier formulario con campos sensibles. Si lo cambiás a true,
+  # los campos sensibles OPCIONALES (p.ej. demografía voluntaria) se dejan en blanco y no frenan el envío.
+  leave_optional_sensitive_blank: false
+
+llm:
+  small_model: claude-haiku-5-5   # filtro ambiguo y scoring
+  large_model: claude-opus-5-5    # redacción y juez
+  server_side_fallbacks: true     # reintento del lado del servidor si el modelo grande rechaza un pedido
+  daily_budget_usd: 3.0
+  # USD por millón de tokens [input, output]
+  prices:
+    claude-haiku-5-5: [0.10, 0.50]
+    claude-opus-5-5: [4.00, 20.00]
+    claude-sonnet-5-5: [2.00, 10.00]
+
+gmail:
+  sender: ""                   # tu dirección de Gmail
+  digest_to: ""                # a dónde llega el digest (normalmente la misma)
+  client_secrets: data/google_client_secret.json
+
+sources:
+  greenhouse: true
+  lever: true
+  ashby: true
+  hn: true
+  yc: true
+  getonbrd: true
+  himalayas: true
+  remoteok: true
+  weworkremotely: true
+  getro: true
+  aijobs: false                # aijobs.net hoy redirige a foorilla.com; sin feed utilizable
+
+# Búsquedas para fuentes con buscador
+search_queries:
+  - solutions engineer
+  - sales engineer
+  - forward deployed engineer
+  - applied ai engineer
+  - solutions architect
+  - customer engineer
+  - ai deployment
+
+# Boards de portfolio hechos con Getro (jobs.a16z.com ya no usa Getro: no se puede leer así).
+getro_boards:
+  - https://jobs.drivecapital.com
+  - https://jobs.underscore.vc
+  - https://jobs.techstars.com
+
+yc_roles:
+  - sales
+  - software-engineer
+  - support
+
+browser:
+  # chrome: usa el Chrome instalado como proceso aparte; si un formulario va a la cola manual (CAPTCHA, campo
+  # sensible), la pestaña queda abierta y precargada para que la termines. chromium: el navegador de Playwright.
+  engine: chrome
+  chrome_path: ""                 # vacío = ubicaciones estándar de Windows
+  chrome_profile_dir: data/chrome-profile
+  cdp_port: 9223                  # depuración remota, solo en 127.0.0.1
+  # Opciones del navegador de Playwright (engine: chromium, o si Chrome no arranca):
+  headless: false
+  profile_dir: data/browser-profile
+  slow_mo_ms: 150

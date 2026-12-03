@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postulaciones pendientes ({{ items|length }})</title>
+<style>
+ :root{--bg:#f6f7f9;--card:#fff;--fg:#1d1d1f;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--warn:#fff7e6;--warnline:#f59e0b;--ok:#16a34a}
+ @media (prefers-color-scheme: dark){:root{--bg:#111318;--card:#1b1e25;--fg:#e8eaed;--muted:#9aa0a6;--line:#2c313a;--accent:#7aa7ff;--warn:#2a2214;--warnline:#b7791f;--ok:#4ade80}}
+ *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+ main{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+ h1{font-size:22px;margin:0} .sub{color:var(--muted);margin:2px 0 18px}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 16px}
+ .head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+ .head h2{font-size:17px;margin:0} .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--muted);margin-right:4px}
+ .reason{background:var(--warn);border-left:3px solid var(--warnline);padding:8px 10px;border-radius:6px;margin:10px 0}
+ .actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+ a.btn,button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none}
+ a.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+ button.copy{font-size:12px;padding:2px 10px} button.copied{border-color:var(--ok);color:var(--ok)}
+ h3{font-size:14px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+ .qa{border-top:1px solid var(--line);padding:10px 0} .qa .q{font-weight:600;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+ .qa pre{white-space:pre-wrap;font:inherit;margin:6px 0 0;background:var(--bg);padding:10px;border-radius:6px}
+ .me{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 16px}
+ .me div{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:4px 0;min-width:0}
+ .me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .muted{color:var(--muted)} code{font-size:13px}
+ .done{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:10px}
+</style></head><body><main>
+<h1>Postulaciones pendientes ({{ items|length }})</h1>
+<p class="sub">Generada {{ generated }}. Se actualiza en cada corrida del agente y al abrir el acceso directo del escritorio.</p>
+
+<section class="card">
+ <h3 style="margin-top:0">Tus datos para copiar</h3>
+ <div class="me">{% for k, v in me %}<div><span><b>{{ k }}:</b> {{ v }}</span><button class="copy" data-copy="{{ v }}">Copiar</button></div>{% endfor %}</div>
+</section>
+
+{% for it in items %}
+<section class="card">
+ <div class="head">
+  <div><h2>{{ it.company }} — {{ it.title }}</h2>
+   {% if it.score %}<span class="tag">puntaje {{ it.score }}</span>{% endif %}{% if it.segment %}<span class="tag">segmento {{ it.segment }}</span>{% endif %}<span class="tag">{{ it.channel }}</span><span class="tag">#{{ it.id }}</span></div>
+ </div>
+ <div class="reason"><b>Por qué está acá:</b> {{ it.reason }}</div>
+ {% if it.tab_open %}<p><b>Ya está abierta y precargada en la ventana de Chrome del agente</b> (pestaña <code>[JH {{ it.job_id }}]</code>).</p>{% endif %}
+ <div class="actions">
+  {% if it.link %}<a class="btn primary" href="{{ it.link }}" target="_blank" rel="noopener">Abrir postulación</a>{% endif %}
+  {% if it.job_url and it.job_url != it.link %}<a class="btn" href="{{ it.job_url }}" target="_blank" rel="noopener">Ver aviso</a>{% endif %}
+  {% if it.cv_uri %}<a class="btn" href="{{ it.cv_uri }}" target="_blank">Ver CV adaptado</a><button data-copy="{{ it.cv_path }}">Copiar ruta del CV</button>{% endif %}
+ </div>
+ {% if it.cv_path %}<p class="muted" style="margin:0">Al subir el CV, pegá la ruta copiada en el cuadro "Nombre de archivo".</p>{% endif %}
+ {% if it.can_fill %}<p class="muted">¿Querés que el agente te lo deje cargado en Chrome? En PowerShell: <code>jobhunt queue fill {{ it.id }}</code> <button class="copy" data-copy="cd &quot;{{ root }}&quot;; .\.venv\Scripts\python.exe -m jobhunt queue fill {{ it.id }}">Copiar</button></p>{% endif %}
+
+ {% if it.answers %}<h3>Respuestas ({{ it.answers|length }})</h3>
+ {% for a in it.answers %}<div class="qa"><div class="q"><span>{{ a.question }}</span><button class="copy" data-copy="{{ a.answer }}">Copiar</button></div><pre>{{ a.answer }}</pre></div>{% endfor %}{% endif %}
+
+ {% for d in it.drafts %}<h3>{{ d.label }}</h3><div class="qa"><div class="q"><span></span><button class="copy" data-copy="{{ d.content }}">Copiar</button></div><pre>{{ d.content }}</pre></div>{% endfor %}
+
+ <div class="done">Cuando la termines, marcala como hecha:
+  <code>jobhunt queue done {{ it.id }}</code>
+  <button class="copy" data-copy="cd &quot;{{ root }}&quot;; .\.venv\Scripts\python.exe -m jobhunt queue done {{ it.id }}">Copiar comando</button></div>
+</section>
+{% else %}
+<section class="card"><p>No hay nada pendiente. 🎉</p></section>
+{% endfor %}
+<p class="muted">Todos los CVs: <a href="{{ cvs_dir_uri }}">carpeta data/cvs</a></p>
+</main>
+<script>
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  const text = b.getAttribute("data-copy");
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+  const old = b.textContent; b.textContent = "¡Copiado!"; b.classList.add("copied");
+  setTimeout(() => { b.textContent = old; b.classList.remove("copied"); }, 1500);
+});
+</script>
+</body></html>

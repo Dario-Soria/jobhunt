@@ -1,0 +1,185 @@
+"""Prepara materiales para oportunidades calificadas: contactos, CV, respuestas, email, LinkedIn."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Optional
+
+from jobhunt.config import Config
+from jobhunt.contacts import best_email_contact, discover_contacts
+from jobhunt.db import dumps, loads, now_iso
+from jobhunt.forms import decide_field
+from jobhunt.http import Http
+from jobhunt.llm import LLM, BudgetExceeded, LLMRefusal
+from jobhunt.prepare import cv as cvmod
+from jobhunt.prepare import writer
+from jobhunt.prepare.judge import Verdict, generate_with_judge, hard_checks, judge
+from jobhunt.profile import Profile
+from jobhunt.qualify.segments import priority_key
+from jobhunt.state import transition
+
+GENERIC_QUESTIONS = [
+    "Why are you interested in this role at {company}?",
+    "Tell us about a relevant project or accomplishment.",
+]
+
+
+def save_material(conn, job_id: int, kind: str, content: str, verdict: Optional[Verdict], attempts: int,
+                  path: str = "", target: str = "") -> int:
+    cur = conn.execute(
+        """INSERT INTO materials(job_id, kind, content, path, judge_ok, judge_notes, attempts, target, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (job_id, kind, content, path or None, None if verdict is None else int(verdict.approved),
+         None if verdict is None else verdict.notes, attempts, target or None, now_iso()),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def enqueue_manual(conn, job_id: int, channel: str, reason: str, link: str, details: str = "") -> None:
+    """Un solo ítem pendiente por postulación y canal: un motivo nuevo se suma al que ya estaba."""
+    cur = conn.execute(
+        "SELECT * FROM manual_queue WHERE job_id = ? AND channel = ? AND resolved = 0 ORDER BY id LIMIT 1", (job_id, channel)
+    ).fetchone()
+    if cur is None:
+        conn.execute(
+            "INSERT INTO manual_queue(job_id, channel, reason, link, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (job_id, channel, reason, link, details[:2000], now_iso()),
+        )
+        conn.commit()
+        return
+    if reason in (cur["reason"] or ""):
+        return
+    merged_reason = f"{reason}; {cur['reason']}" if cur["reason"] else reason
+    merged_details = " | ".join(d for d in (details, cur["details"] or "") if d)
+    conn.execute("UPDATE manual_queue SET reason = ?, link = ?, details = ? WHERE id = ?",
+                 (merged_reason[:1000], link or cur["link"], merged_details[:2000], cur["id"]))
+    conn.commit()
+
+
+def greenhouse_questions(http: Http, job: dict) -> list[dict]:
+    extra = loads(job["extra"], {})
+    board, jid = extra.get("board"), extra.get("job_id")
+    if job.get("ats") != "greenhouse" or not board or not jid:
+        return []
+    d = http.get_json(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{jid}?questions=true")
+    out = []
+    for q in d.get("questions") or []:
+        types = [f.get("type") for f in q.get("fields") or []]
+        out.append({"label": q.get("label", ""), "required": bool(q.get("required")), "types": types})
+    return out
+
+
+def open_text_questions(profile: Profile, questions: list[dict]) -> list[str]:
+    out = []
+    for q in questions:
+        is_text = any(t in ("textarea", "input_text") for t in q["types"])
+        d = decide_field(profile, q["label"], is_open_text="textarea" in q["types"])
+        if is_text and d.kind == "open":
+            out.append(q["label"])
+    return out
+
+
+def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM, http: Http, job: dict) -> str:
+    """Devuelve el nuevo estado: prepared | manual."""
+    review = lambda kind, recipient="": (lambda text: judge(llm, profile, job, kind, text, recipient))  # noqa: E731
+
+    # 1) Contactos (referidos + quien contrata).
+    contacts = discover_contacts(conn, http, job, verify_smtp=bool(cfg.get("contacts.verify_smtp", True)))
+
+    # 2) CV adaptado.
+    cv_data_box: dict = {}
+
+    def gen_cv(feedback: str) -> str:
+        sel = cvmod.select_content(llm, profile, job, feedback)
+        data = cvmod.build_cv_data(profile, sel)
+        cv_data_box["data"] = data
+        return f"Headline: {data['headline']}\nSummary: {data['summary']}\nSkills: {', '.join(data['skills'])}"
+
+    cv_text, cv_v, cv_attempts = generate_with_judge(gen_cv, review("cv"), "cv")
+    data = cv_data_box["data"]
+    det = cvmod.unsupported_cv_facts(profile, data)
+    if det:
+        cv_v = Verdict(False, cv_v.problems + det, cv_v.unsupported)
+    pdf_path = ""
+    if cv_v.approved:
+        pdf = cvmod.render_pdf(cvmod.render_html(profile, data), cfg.data_dir / "cvs" / cvmod.cv_filename(profile, job))
+        pdf_path = str(pdf)
+    save_material(conn, job["id"], "cv", json.dumps(data, ensure_ascii=False), cv_v, cv_attempts, path=pdf_path)
+    if not cv_v.approved:
+        enqueue_manual(conn, job["id"], "ats", "CV rechazado por el juez", job.get("apply_url") or job.get("url"), cv_v.notes)
+        return "manual"
+
+    # 3) Respuestas: preguntas reales del ATS (Greenhouse) o genéricas reutilizables.
+    try:
+        questions = open_text_questions(profile, greenhouse_questions(http, job))
+    except Exception:
+        questions = []
+    questions = questions or [q.format(company=job["company"]) for q in GENERIC_QUESTIONS]
+
+    def gen_answers(feedback: str) -> str:
+        return json.dumps(writer.write_answers(llm, profile, job, questions, feedback)["answers"], ensure_ascii=False)
+
+    ans_text, ans_v, ans_attempts = generate_with_judge(gen_answers, review("answers"), "answers")
+    save_material(conn, job["id"], "answers", ans_text, ans_v, ans_attempts)
+    if not ans_v.approved:
+        enqueue_manual(conn, job["id"], "ats", "respuestas rechazadas por el juez", job.get("apply_url") or job.get("url"), ans_v.notes)
+
+    # 4) Email a quien contrata (si hay contacto con email).
+    contact = best_email_contact(conn, job["id"])
+    if contact:
+        def gen_email(feedback: str) -> str:
+            e = writer.write_email(llm, profile, job, contact, feedback)
+            return f"Subject: {e['subject']}\n\n{e['body']}"
+
+        em_text, em_v, em_attempts = generate_with_judge(gen_email, review("email", contact.get("email") or ""), "email")
+        save_material(conn, job["id"], "email", em_text, em_v, em_attempts, target=contact["email"])
+        if not em_v.approved:
+            enqueue_manual(conn, job["id"], "email", "email rechazado por el juez", f"mailto:{contact['email']}", em_v.notes)
+        elif contact.get("email_status") == "unverified":
+            enqueue_manual(conn, job["id"], "email", "email no verificado", f"mailto:{contact['email']}",
+                           f"{contact.get('name') or ''} — {contact['email']} (deducido por patrón)")
+
+    # 5) Borradores de LinkedIn (siempre manuales).
+    lang = cfg.get("writing.referral_language", "es")
+    for ref in contacts["referrals"][:3]:
+        def gen_ref(feedback: str, ref=ref) -> str:
+            return writer.write_linkedin_referral(llm, profile, job, ref, lang, feedback)["message"]
+
+        t, v, a = generate_with_judge(gen_ref, review("linkedin_referral", ref["name"]), "linkedin_referral")
+        save_material(conn, job["id"], "linkedin_referral", t, v, a, target=ref["name"])
+    hiring_people = [dict(r) for r in conn.execute(
+        "SELECT * FROM contacts WHERE job_id = ? AND kind = 'hiring' AND name IS NOT NULL AND profile_url LIKE '%linkedin.com%'", (job["id"],))]
+    for hp in hiring_people[:1]:
+        def gen_note(feedback: str, hp=hp) -> str:
+            return writer.write_linkedin_note(llm, profile, job, hp, feedback)["message"]
+
+        t, v, a = generate_with_judge(gen_note, review("linkedin_note", hp["name"]), "linkedin_note")
+        save_material(conn, job["id"], "linkedin_note", t, v, a, target=hp["name"])
+    return "prepared"
+
+
+def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: Optional[LLM], http: Http) -> dict:
+    stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0}
+    jobs = [dict(r) for r in conn.execute(
+        "SELECT j.*, s.score FROM jobs j JOIN scores s ON s.job_id = j.id WHERE j.state = 'qualified'")]
+    if not jobs:
+        return stats
+    if llm is None or not llm.available():
+        stats["skipped_no_llm"] = len(jobs)
+        return stats
+    jobs.sort(key=lambda j: priority_key(j["segment"], j["score"]))
+    cap = int(cfg.get("limits.prepare_per_run", 0)) or 2 * int(cfg.get("limits.applications_per_day", 10))
+    for job in jobs[:cap]:
+        try:
+            new_state = prepare_job(conn, cfg, profile, llm, http, job)
+        except BudgetExceeded:
+            break
+        except (LLMRefusal, ValueError, KeyError) as e:
+            stats["errors"] += 1
+            conn.execute("UPDATE jobs SET state_reason = ? WHERE id = ?", (f"error preparando: {e}"[:300], job["id"]))
+            conn.commit()
+            continue
+        transition(conn, job["id"], new_state, "materiales listos" if new_state == "prepared" else "materiales rechazados")
+        stats[new_state] += 1
+    return stats

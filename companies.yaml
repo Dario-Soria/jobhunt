@@ -1,0 +1,92 @@
+# Registro curado de empresas para consultar sus ATS públicos (spec job-discovery).
+# Cada entrada se verificó contra la API pública de su ATS el 2026-12-01.
+# segment: 1 AI agents para CX | 2 Voice AI | 3 automatización agéntica | 4 YC/seed | 5 part-time/contrato | 0 otro (labs/plataformas)
+# Las empresas propuestas por el agente NO entran acá hasta que las apruebes con:  jobhunt companies approve "<nombre>"
+
+companies:
+  # --- Segmento 1: plataformas de AI agents para soporte / CX ---
+  - {name: Decagon, segment: 1, ats: ashby, slug: decagon}
+  - {name: Sierra, segment: 1, ats: ashby, slug: sierra}
+  - {name: Intercom, segment: 1, ats: greenhouse, slug: intercom}
+  - {name: Cresta, segment: 1, ats: greenhouse, slug: cresta}
+  - {name: Parloa, segment: 1, ats: ashby, slug: parloa}
+  - {name: Kore.ai, segment: 1, ats: greenhouse, slug: koreaiinc}
+  - {name: Gorgias, segment: 1, ats: ashby, slug: gorgias}
+  - {name: Maven AGI, segment: 1, ats: ashby, slug: maven-agi}
+  - {name: Siena AI, segment: 1, ats: ashby, slug: siena}
+  - {name: Lorikeet, segment: 1, ats: ashby, slug: lorikeet}
+  - {name: Assembled, segment: 1, ats: ashby, slug: assembledhq}
+  - {name: Netomi, segment: 1, ats: lever, slug: netomi}
+  - {name: Observe.AI, segment: 1, ats: greenhouse, slug: observeai}
+  - {name: Dialpad, segment: 1, ats: greenhouse, slug: dialpad}
+
+  # --- Segmento 2: Voice AI ---
+  - {name: ElevenLabs, segment: 2, ats: ashby, slug: elevenlabs}
+  - {name: Vapi, segment: 2, ats: ashby, slug: vapi}
+  - {name: Retell AI, segment: 2, ats: ashby, slug: retell-ai}
+  - {name: PolyAI, segment: 2, ats: greenhouse, slug: polyai}
+  - {name: Deepgram, segment: 2, ats: ashby, slug: deepgram}
+  - {name: Cartesia, segment: 2, ats: ashby, slug: cartesia}
+  - {name: Bland, segment: 2, ats: ashby, slug: bland}
+  - {name: AssemblyAI, segment: 2, ats: greenhouse, slug: assemblyai}
+  - {name: Hume AI, segment: 2, ats: greenhouse, slug: humeai}
+  - {name: LiveKit, segment: 2, ats: ashby, slug: livekit}
+  - {name: Sesame, segment: 2, ats: ashby, slug: sesame}
+  - {name: Speechmatics, segment: 2, ats: ashby, slug: speechmatics}
+  - {name: Rime, segment: 2, ats: ashby, slug: rime}
+  - {name: Phonic, segment: 2, ats: ashby, slug: phonic}
+
+  # --- Segmento 3: automatización agéntica / iPaaS ---
+  - {name: Workato, segment: 3, ats: greenhouse, slug: workato}
+  - {name: n8n, segment: 3, ats: ashby, slug: n8n}
+  - {name: Tines, segment: 3, ats: greenhouse, slug: tines}
+  - {name: Zapier, segment: 3, ats: ashby, slug: zapier}
+  - {name: Relevance AI, segment: 3, ats: ashby, slug: relevanceai}
+  - {name: Writer, segment: 3, ats: ashby, slug: writer}
+  - {name: LangChain, segment: 3, ats: ashby, slug: langchain}
+  - {name: Temporal, segment: 3, ats: ashby, slug: temporal}
+  - {name: UiPath, segment: 3, ats: ashby, slug: uipath}
+  - {name: Celonis, segment: 3, ats: greenhouse, slug: celonis}
+  - {name: Browserbase, segment: 3, ats: greenhouse, slug: browserbaseinc}
+  - {name: Unify, segment: 3, ats: ashby, slug: unify}
+
+  # --- Otros: labs y plataformas LLM con roles SE/FDE ---
+  - {name: Anthropic, segment: 0, ats: greenhouse, slug: anthropic}
+  - {name: OpenAI, segment: 0, ats: ashby, slug: openai}
+  - {name: Cohere, segment: 0, ats: ashby, slug: cohere}
+  - {name: Perplexity, segment: 0, ats: ashby, slug: perplexity}
+  - {name: Scale AI, segment: 0, ats: greenhouse, slug: scaleai}
+  - {name: Together AI, segment: 0, ats: greenhouse, slug: togetherai}
+  - {name: Fireworks AI, segment: 0, ats: ashby, slug: fireworks}
+  - {name: Baseten, segment: 0, ats: ashby, slug: baseten}
+  - {name: Modal, segment: 0, ats: ashby, slug: modal}
+  - {name: Pinecone, segment: 0, ats: ashby, slug: pinecone}
+  - {name: Weaviate, segment: 0, ats: ashby, slug: weaviate}
+  - {name: Vercel, segment: 0, ats: greenhouse, slug: vercel}
+  - {name: Supabase, segment: 0, ats: ashby, slug: supabase}
+  - {name: Snorkel AI, segment: 0, ats: greenhouse, slug: snorkelai}
+  - {name: Hebbia, segment: 0, ats: ashby, slug: hebbia-ai}
+  - {name: Harvey, segment: 0, ats: ashby, slug: harvey}
+  - {name: Rogo, segment: 0, ats: ashby, slug: rogo}
+  - {name: Replit, segment: 0, ats: ashby, slug: replit}
+  - {name: Cognition, segment: 0, ats: ashby, slug: cognition}
+  - {name: Factory, segment: 0, ats: ashby, slug: factory}
+  - {name: phData, segment: 3, ats: greenhouse, slug: phdata}  # aprobada 2026-12-02
+  - {name: Canonical, segment: 0, ats: greenhouse, slug: canonical}  # aprobada 2026-12-02
+  - {name: RevenueCat, segment: 0, ats: ashby, slug: revenuecat}  # aprobada 2026-12-02
+  - {name: OpenZeppelin, segment: 0, ats: greenhouse, slug: openzeppelin}  # aprobada 2026-12-02
+  - {name: Railway, segment: 0, ats: ashby, slug: railway}  # aprobada 2026-12-02
+  - {name: Circle, segment: 0, ats: ashby, slug: circle}  # aprobada 2026-12-02
+  - {name: Sezzle, segment: 0, ats: greenhouse, slug: sezzle}  # aprobada 2026-12-02
+  - {name: Workwize, segment: 0, ats: greenhouse, slug: workwize}  # aprobada 2026-12-02
+  - {name: Santex, segment: 0, ats: greenhouse, slug: santex}  # aprobada 2026-12-02
+  - {name: Nortal, segment: 0, ats: greenhouse, slug: nortal}  # aprobada 2026-12-02
+  - {name: Nimble Gravity, segment: 0, ats: greenhouse, slug: nimblegravity}  # aprobada 2026-12-02
+  - {name: Episode Six, segment: 0, ats: greenhouse, slug: episodesix}  # aprobada 2026-12-02
+  - {name: Caylent, segment: 0, ats: greenhouse, slug: caylent}  # aprobada 2026-12-02
+  - {name: Teravision Technologies, segment: 0, ats: greenhouse, slug: teravision}  # aprobada 2026-12-02
+  - {name: N-iX, segment: 0, ats: greenhouse, slug: nix}  # aprobada 2026-12-02
+  - {name: Plative, segment: 0, ats: greenhouse, slug: plative}  # aprobada 2026-12-02
+  - {name: Arionkoder, segment: 0, ats: greenhouse, slug: arionkoder}  # aprobada 2026-12-02
+  - {name: Enumerate, segment: 0, ats: greenhouse, slug: enumerate}  # aprobada 2026-12-02
+  - {name: Thoropass, segment: 0, ats: greenhouse, slug: thoropass}  # aprobada 2026-12-02

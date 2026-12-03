@@ -1,0 +1,15 @@
+# Entorno
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Secretos y configuración local
+.env
+config.yaml
+credentials.json
+token.json
+
+# Datos privados del candidato (perfil, conexiones, base, capturas, CVs generados)
+data/
