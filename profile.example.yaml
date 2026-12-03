@@ -1,0 +1,42 @@
+# Ejemplo de perfil. Copialo a data/profile.yaml y completalo con tus datos reales.
+name: Jane Doe
+first_name: Jane
+last_name: Doe
+headline: AI Solutions Engineer
+email: jane@example.com
+phone: ""
+location: Buenos Aires, Argentina
+country: Argentina
+timezone: UTC-3
+summary: Solutions Engineer with 10 years of experience.
+links:
+  linkedin: https://www.linkedin.com/in/janedoe/
+  github: ""
+  portfolio: []
+languages:
+  - {language: English, level: Fluent}
+skills: [Solutions Engineering]
+stack: [Python]
+experience:
+  - company: Acme
+    title: Solutions Engineer
+    start: Jan 2020
+    end: Present
+    location: Remote
+    bullets:
+      - text: Ran technical discovery and PoCs for enterprise customers.
+        tags: [presales]
+projects: []
+education: []
+certifications: []
+preferences:
+  roles: [Solutions Engineer]
+  modality: remote
+  employment: [full-time]
+standard_answers: {}
+# Respuestas fijas de autorización de trabajo: solo se usan con el rol en Argentina, LATAM, Américas o "anywhere"
+# y si la pregunta no nombra otro país. Vacías = esas preguntas van a la cola manual.
+work_authorization:
+  authorized_in_role_country: ""
+  requires_sponsorship: ""
+  status: ""

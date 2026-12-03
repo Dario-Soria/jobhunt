@@ -1,0 +1,189 @@
+"""Filtros duros por reglas: rol, seniority, elegibilidad geográfica y título (design D4)."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Optional
+
+from jobhunt.text import strip_accents
+
+TARGET_ROLE = re.compile(
+    r"solutions?\s+engineer|sales\s+engineer|forward[\s-]+deployed|applied\s+ai\s+engineer|"
+    r"solutions?\s+architect|ai\s+deployment|deployment\s+(engineer|strategist|lead)|customer\s+engineer|"
+    r"pre[\s-]?sales|technical\s+(solutions|sales)|solutions?\s+consultant|field\s+engineer|"
+    r"\bfde\b|agent\s+(engineer|deployment)",
+    re.I,
+)
+ADJACENT_ROLE = re.compile(
+    r"implementation\s+(engineer|consultant|manager|lead)|integration(s)?\s+engineer|technical\s+account\s+manager|"
+    r"customer\s+success\s+engineer|technical\s+success|developer\s+(advocate|relations)|devrel|"
+    r"ai\s+(engineer|specialist|consultant|strategist)|llm\s+engineer|prompt\s+engineer|conversational\s+ai|"
+    r"professional\s+services|technical\s+consultant|solutions?\s+(lead|manager|director|specialist)|"
+    r"head\s+of\s+(solutions|customer\s+engineering|deployment)|automation\s+(engineer|architect)",
+    re.I,
+)
+JUNIOR = re.compile(r"\b(junior|jr\.?|intern(ship)?|trainee|entry[\s-]level|graduate|new\s+grad|associate|apprentice|working\s+student)\b|\b(engineer|architect)\s+i\b", re.I)
+NON_TARGET_FUNCTION = re.compile(r"\b(account\s+executive|sdr|bdr|recruit\w*|talent\s+acquisition|accountant|counsel|paralegal|designer|nurse|driver)\b", re.I)
+
+# Elegibilidad geográfica
+POSITIVE_GEO = re.compile(
+    r"\b(latam|latin\s+america|south\s+america|americas|amer|argentina|buenos\s+aires|anywhere|worldwide|"
+    r"global(ly)?|work\s+from\s+anywhere|any\s+location|international)\b|utc\s*-\s*3|gmt\s*-\s*3|\bart\b",
+    re.I,
+)
+# Países LATAM cercanos: un aviso restringido a ellos puede o no aceptar Argentina -> lo decide el LLM.
+NEAR_LATAM = re.compile(r"\b(mexico|m[eé]xico|brazil|brasil|s[aã]o\s+paulo|colombia|bogot[aá]|chile|santiago|peru|lima|uruguay|montevideo|costa\s+rica)\b", re.I)
+_NON_PLACE = re.compile(
+    r"remote([\s-]friendly|[\s-]first)?|hybrid|on[\s-]?site|in[\s-]office|travel[\s-]required|flexible|full[\s-]?time|"
+    r"part[\s-]?time|contract|\bor\b|\band\b|\bwith\b|\bsome\b|\bmostly\b|\bin\s+person\b|https?://\S+|[|/;,()\-–]",
+    re.I,
+)
+
+
+def location_places(location: str) -> str:
+    """Lo que queda de la ubicación al quitar palabras de modalidad: si queda algo, es un lugar concreto."""
+    rest = _NON_PLACE.sub(" ", strip_accents(location or ""))
+    return re.sub(r"\s+", " ", rest).strip()
+NEGATIVE_GEO_LOCATION = re.compile(
+    r"\b(us|usa|u\.s\.?|united\s+states|canada|uk|united\s+kingdom|eu|europe|emea|apac|india|germany|france|"
+    r"australia|singapore|japan|israel|ireland|netherlands|spain|poland)\s*(only|-?\s*based)?\b",
+    re.I,
+)
+NEGATIVE_GEO_TEXT = re.compile(
+    r"(us|usa|u\.s\.|united\s+states)[\s-]+only|only\s+(open\s+to|hiring\s+in|accepting)\s+(candidates\s+)?(in|from)\s+the\s+(us|u\.s\.|united\s+states)|"
+    r"must\s+(be\s+)?(located|based|reside|live)\s+in\s+the\s+(us|u\.s\.|united\s+states|uk|eu)|"
+    r"authori[sz]ed\s+to\s+work\s+in\s+the\s+(us|u\.s\.|united\s+states)|"
+    r"(us|u\.s\.)\s+citizen(ship)?\s+(is\s+)?required|requires?\s+(us|u\.s\.)\s+citizenship|"
+    r"(active\s+)?security\s+clearance|\bclearable\b|remote\s*[\(\-–,]\s*(us|usa|u\.s\.|united\s+states|canada|uk|europe|eu|emea|eea)\b|"
+    r"remote\s+(us|usa|u\.s\.|united\s+states|canada|uk|europe|eu|emea|eea)\b|"
+    r"\b(us|u\.s\.)\s+citizens?\s*(only|,|;)|us\s+citizen/visa\s+only",
+    re.I,
+)
+# Líneas de ubicación copiadas del ATS dentro de la descripción ("Illinois, USA, Remote", "Remote, California, United States").
+US_LOCATION_LINE = re.compile(
+    r"\b(usa|united\s+states)\s*,\s*remote\b|\bremote\s*,\s*[a-z]+(\s[a-z]+)?\s*,\s*(usa|united\s+states)\b", re.I)
+LATAM_MENTION = re.compile(r"\b(argentina|buenos\s+aires|latam|latin\s+america|south\s+america)\b", re.I)
+DEGREE = re.compile(
+    r"(bachelor'?s|bs/ba|b\.s\.|ba/bs|4[\s-]year|four[\s-]year|undergraduate)\s+(degree|in)|degree\s+(in|from)\s+(computer|engineering|a\s+related)|"
+    r"(degree|bachelor'?s)\s+(is\s+)?required",
+    re.I,
+)
+DEGREE_EQUIV = re.compile(r"or\s+(equivalent|comparable)\s+(practical\s+|professional\s+|work\s+)?(experience|combination)|equivalent\s+experience", re.I)
+
+
+@dataclass
+class RuleResult:
+    decision: str                       # discard | pass | ambiguous
+    reason: str = ""
+    eligibility: str = ""               # eligible | not_eligible | ambiguous
+    role_kind: str = ""                 # target | adjacent
+    flags: list[str] = field(default_factory=list)
+
+
+def role_check(title: str) -> tuple[Optional[str], str]:
+    t = strip_accents(title or "")
+    if JUNIOR.search(t):
+        return None, "seniority"
+    if NON_TARGET_FUNCTION.search(t):
+        return None, "rol"
+    if TARGET_ROLE.search(t):
+        return "target", ""
+    if ADJACENT_ROLE.search(t):
+        return "adjacent", ""
+    return None, "rol"
+
+
+def _list_has_argentina(values) -> bool:
+    return any(re.search(r"argentina|latam|latin america|south america|americas|anywhere|worldwide", str(v), re.I) for v in values or [])
+
+
+def geo_check(location: str, remote: Optional[bool], description: str, extra: dict, source: str) -> tuple[str, str]:
+    loc = strip_accents(location or "")
+    desc = strip_accents(description or "")[:20000]
+    header = extra.get("header", "") if source == "hn" else ""
+
+    # Datos estructurados primero.
+    locs = extra.get("location_restrictions")
+    if locs is not None and source == "himalayas":
+        tzs = extra.get("timezone_restrictions") or []
+        if locs and not _list_has_argentina(locs):
+            return "not_eligible", "restringido a " + ", ".join(locs[:5])
+        if tzs and not any(abs(float(t) - (-3)) < 0.01 for t in tzs):
+            return "not_eligible", "zona horaria incompatible"
+        return "eligible", "Argentina/anywhere según Himalayas"
+    if source == "getonbrd":
+        countries = extra.get("countries") or []
+        if remote and (not countries or _list_has_argentina(countries) or extra.get("remote_modality") == "fully_remote"):
+            return "eligible", "remoto LATAM (Get on Board)"
+    if extra.get("visa") and "us citizen" in str(extra.get("visa")).lower():
+        return "not_eligible", "solo ciudadanos/visa de EE. UU."
+
+    if NEGATIVE_GEO_TEXT.search(loc + " " + header) or NEGATIVE_GEO_TEXT.search(desc):
+        return "not_eligible", "restringido a otro país"
+    if US_LOCATION_LINE.search(desc) and not LATAM_MENTION.search(loc + " " + desc):
+        return "not_eligible", "restringido a Estados Unidos (según la descripción)"
+    if POSITIVE_GEO.search(loc + " " + header):
+        return "eligible", "ubicación abierta a LATAM/global"
+    places = location_places(loc)
+    is_remote = remote is True or bool(re.search(r"remote", loc + " " + header, re.I))
+    if places:
+        # La ubicación nombra lugares concretos y ninguno es LATAM/global.
+        if NEAR_LATAM.search(places) and (is_remote or source in ("ashby", "greenhouse", "lever")):
+            return "ambiguous", f"restringido a país LATAM cercano ({location})"
+        return "not_eligible", f"restringido a {location}"
+    if remote is False and not is_remote:
+        return "not_eligible", "presencial/híbrido"
+    if is_remote:
+        if POSITIVE_GEO.search(desc[:6000]) and not places:
+            return "eligible", "remoto; la descripción admite LATAM/global"
+        return "ambiguous", "remoto sin detalle de países"
+    return "not_eligible", "sin indicio de remoto"
+
+
+AR_SCOPE = re.compile(
+    r"\b(argentina|buenos\s+aires|latam|latin\s+america|south\s+america|americas|amer|anywhere|worldwide|global(ly)?|"
+    r"work\s+from\s+anywhere|any\s+location)\b",
+    re.I,
+)
+
+
+def role_in_argentina_scope(location: str, extra: dict, source: str) -> bool:
+    """El rol está en Argentina, en una región que la incluye, o en cualquier lugar (spec candidate-profile)."""
+    if source == "himalayas" and extra.get("location_restrictions") is not None:
+        locs = extra.get("location_restrictions") or []
+        return not locs or any(re.search(r"argentina", str(l), re.I) for l in locs)
+    if source == "getonbrd":
+        countries = extra.get("countries") or []
+        if not countries or any(re.search(r"argentina", str(c), re.I) for c in countries):
+            return True
+    loc = strip_accents(location or "")
+    if AR_SCOPE.search(loc):
+        return True
+    return not location_places(loc)  # remoto sin ningún país concreto
+
+
+def requires_degree(description: str) -> bool:
+    d = description or ""
+    for m in DEGREE.finditer(d):
+        window = d[m.start(): m.end() + 160]
+        if not DEGREE_EQUIV.search(window):
+            return True
+    return False
+
+
+def apply_rules(title: str, location: str, remote: Optional[bool], description: str, extra: dict, source: str) -> RuleResult:
+    kind, why = role_check(title)
+    if kind is None:
+        # HN mezcla varios roles en un post: si el título no dice nada, mirar la cabecera/descripción.
+        if source == "hn" and why == "rol" and TARGET_ROLE.search((extra.get("header") or "") + " " + (description or "")[:1500]):
+            kind = "target"
+        else:
+            return RuleResult(decision="discard", reason=why)
+    flags = ["rol adyacente"] if kind == "adjacent" else []
+    if requires_degree(description):
+        flags.append("requiere título")
+    geo, geo_reason = geo_check(location, remote, description, extra, source)
+    if geo == "not_eligible":
+        return RuleResult(decision="discard", reason=f"no elegible: ubicación ({geo_reason})", eligibility=geo, role_kind=kind, flags=flags)
+    decision = "pass" if geo == "eligible" else "ambiguous"
+    return RuleResult(decision=decision, reason=geo_reason, eligibility=geo, role_kind=kind, flags=flags)

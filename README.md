@@ -1,0 +1,120 @@
+# jobhunt — agente local de búsqueda de trabajo
+
+Corre en tu PC (Windows) una o dos veces por día y hace esto:
+1. Recolecta avisos de fuentes gratuitas.
+2. Filtra los que sirven para alguien remoto desde Buenos Aires.
+3. Los puntúa contra tu perfil.
+4. Prepara CV adaptado, respuestas, email y mensajes de LinkedIn.
+5. Envía con barandas.
+6. Te manda un digest diario.
+
+Diseño y requisitos: [`openspec/changes/job-hunt-agent/`](openspec/changes/job-hunt-agent/).
+
+## Puesta en marcha (una sola vez)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\python -m playwright install chromium
+copy config.example.yaml config.yaml
+```
+
+### 1. Perfil (`data/profile.yaml`)
+
+Es la **única fuente de hechos**: el agente nunca escribe nada que no esté acá. Partí de `profile.example.yaml`. Después validalo:
+
+```powershell
+.\.venv\Scripts\python -m jobhunt profile
+```
+
+- Para actualizarlo, editá el YAML: experiencia, bullets, proyectos y `standard_answers`.
+- Las respuestas estándar vacías hacen que esas preguntas vayan a la cola manual.
+
+### 2. Conexiones de LinkedIn (para detectar referidos)
+
+1. En LinkedIn, andá a **Yo → Configuración y privacidad → Privacidad de datos → Obtener una copia de tus datos**.
+2. Elegí **Conexiones** y pedí el archivo. LinkedIn lo manda por email en unos minutos.
+3. Descomprimilo y copiá `Connections.csv` a `data/Connections.csv`.
+4. Repetilo cada tanto para mantenerlo al día.
+
+El agente **nunca** navega ni automatiza LinkedIn; solo lee ese archivo.
+
+### 3. Claude (puntaje y redacción)
+
+Necesita una clave de API de Claude. Se genera en console.anthropic.com → API Keys y empieza con `sk-ant-api`. Cargala con entrada oculta: queda en el Administrador de credenciales de Windows, nunca en archivos.
+
+```powershell
+.\.venv\Scripts\python -m jobhunt set-key
+.\.venv\Scripts\python -m jobhunt check-llm
+```
+
+Alternativa: la variable de entorno `ANTHROPIC_API_KEY`, que tiene prioridad.
+
+Sin credenciales, el agente recolecta y filtra por reglas, pero no puntúa ni prepara nada. El tope diario de gasto está en `llm.daily_budget_usd`.
+
+### 4. Gmail (envío de emails, detección de respuestas y digest)
+
+1. En Google Cloud Console, creá un proyecto y habilitá **Gmail API**.
+2. Creá un **OAuth client ID** de tipo *Desktop app* y bajá el JSON a `data/google_client_secret.json`.
+3. Completá `gmail.sender` y `gmail.digest_to` en `config.yaml`.
+4. Autorizá (abre el navegador una vez):
+
+   ```powershell
+   .\.venv\Scripts\python -m jobhunt gmail-auth
+   ```
+
+   El token queda en el Administrador de credenciales de Windows. Los permisos son mínimos: enviar y leer metadatos de los hilos.
+
+Sin Gmail, el digest queda en `data/digests/` y los emails van a la cola manual.
+
+### 5. Programarlo
+
+```powershell
+.\.venv\Scripts\python -m jobhunt schedule
+```
+
+Registra la tarea "jobhunt" a las 08:00, 12:00 y 16:00, con "ejecutar en cuanto sea posible". Para quitarla: `jobhunt schedule --remove`.
+
+## Uso diario
+
+| Comando | Qué hace |
+|---|---|
+| `jobhunt run` | Corrida completa (es lo que corre la tarea programada) |
+| `jobhunt run --stages collect,qualify,digest` | Solo radar, sin preparar ni enviar |
+| `jobhunt status` | Estado del pipeline y mejores oportunidades |
+| `jobhunt queue` / `jobhunt queue done 12` | Cola manual / marcar resuelto |
+| `jobhunt companies list` | Registro de empresas (activas y propuestas) |
+| `jobhunt companies approve "Nombre"` | Aprueba una empresa propuesta (detecta su ATS) |
+| `jobhunt stop` / `jobhunt resume` | Interruptor de emergencia: frena todo envío |
+
+(`jobhunt` = `.\.venv\Scripts\python -m jobhunt`.)
+
+## Barandas (siempre activas)
+
+- **Modo sombra por defecto** (`shadow_mode.email` / `shadow_mode.ats` = true). Recorre todo y registra lo que "habría enviado", sin enviar nada. Se apaga por canal: primero email, después ATS.
+- **Un solo gate** antes de cada envío. Verifica, en orden:
+  1. el archivo STOP;
+  2. el puntaje mínimo;
+  3. la aprobación del juez;
+  4. el tope diario por canal;
+  5. un contacto por empresa cada 30 días;
+  6. que el destinatario esté verificado.
+- **Autorización de trabajo / visa:** se responde con `work_authorization` del perfil solo si se cumplen dos condiciones:
+  - el rol es remoto desde Argentina, LATAM, Américas o "anywhere";
+  - la pregunta no nombra otro país (por ejemplo "authorized to work in the US" o "the country selected above").
+
+  Si no se cumplen, va a la cola manual.
+- **Pasan siempre a la cola manual:**
+  - CAPTCHAs visibles: no se resuelven ni se evaden.
+  - Preguntas de salario, declaraciones legales y demografía.
+  - Campos que el perfil no puede responder.
+  - ATS sin adaptador y Easy Apply de LinkedIn.
+- **LinkedIn queda 100% manual:** el digest trae los mensajes listos para copiar.
+- **El juez LLM revisa cada material**, con un único reintento. Además, un chequeo determinista verifica que todo bullet y skill del CV exista textual en el perfil.
+
+## Desarrollo
+
+```powershell
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python scripts\record_fixtures.py   # regraba fixtures reales de las fuentes
+```
