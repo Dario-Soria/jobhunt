@@ -35,7 +35,7 @@
 
 - [ ] 5.1 Implementar la autenticación OAuth de Gmail con credenciales en keyring y verificar enviando un email de prueba a la propia cuenta
 - [ ] 5.2 Implementar el digest HTML (métricas, oportunidades calificadas, fuentes con error, empresas propuestas) y verificar con un snapshot test y un envío real a la propia cuenta
-- [x] 5.3 Crear el script de registro de la tarea programada de Windows (08:00, 12:00 y 16:00, "ejecutar en cuanto sea posible") y verificar con `schtasks /Query` y una corrida disparada a mano
+- [x] 5.3 Crear el script de registro de la tarea programada de Windows (hoy 08:00 y 12:00, "ejecutar en cuanto sea posible") y verificar con `schtasks /Query` y una corrida disparada a mano
 - [ ] 5.4 Correr el radar una semana y ajustar filtros y umbral de puntaje con los resultados; verificar que el digest diario llega y que los descartes tienen sentido
 
 ## 6. Contactos
@@ -100,6 +100,16 @@
 - [x] 15.2 Reusar esas respuestas al completar formularios (texto, desplegables, casillas múltiples) y sumarlas a los hechos del perfil para el redactor y el juez; comando `jobhunt learn`
 - [x] 15.3 Corregir: años de experiencia con una tecnología no se responden con el total; un desplegable sin la opción buscada queda marcado como faltante; preguntas de residencia y título
 - [x] 15.4 Confirmar envíos por el historial de Chrome si el candidato cerró la pestaña o la ventana; foto del formulario en localStorage
+
+## 16. Enterarse de todo (agregado el 2026-12-10)
+
+- [x] 16.1 Resumen nocturno por mail (`jobhunt report`, tarea "jobhunt-report", hoy a las 13:00): corridas del día con su resultado, horarios que no corrieron, lo que hizo, lo que quedó pendiente, cola manual y costo; SMTP de Gmail con contraseña de aplicación (`jobhunt mail-setup`)
+- [x] 16.2 Aviso inmediato por mail cuando falla algo en una corrida (uno por día)
+- [x] 16.3 Cada etapa de la corrida falla por separado: se anota en `runs.stats.errors` y las demás siguen; un aviso que no se puede preparar se reintenta 3 veces y después pasa a la cola manual
+- [x] 16.4 Navegadores de Playwright dentro del proyecto (`.playwright-browsers/`) y Chrome instalado como respaldo para el PDF del CV: la tarea programada no veía los de `%LOCALAPPDATA%` (corridas del 9 y 10/12 caídas)
+- [x] 16.5 Filtro de EE. UU. con guion o paréntesis ("United States - Remote") y nueva revisión de calificados sin preparar con las reglas vigentes
+- [x] 16.6 Verificar que llega el primer resumen real (enviados el 10/12 y 11/12 a las 21:00, según data/logs)
+- [x] 16.7 Pasar a corridas 08:00 y 12:00 con resumen a las 13:00; las corridas programadas que arrancan después del resumen se omiten (`jobhunt run --scheduled`)
 
 ## Workflow follow-up
 

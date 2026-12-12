@@ -14,8 +14,12 @@ El sistema SHALL descartar oportunidades no elegibles para alguien que trabaja r
 - **THEN** el sistema lo descarta con el motivo "no elegible: ubicación"
 
 #### Scenario: Región genérica del portal contradicha por el país o la descripción
-- **WHEN** un portal marca el aviso como "Anywhere in the World" pero trae un país cargado o la descripción contiene una línea de ubicación como "Illinois, USA, Remote", sin mencionar Argentina ni LATAM
+- **WHEN** un portal marca el aviso como "Anywhere in the World" pero trae un país cargado o la descripción contiene una línea de ubicación como "Illinois, USA, Remote" o "United States - Remote", sin mencionar Argentina ni LATAM
 - **THEN** el sistema usa ese país o esa línea, no la región genérica, y descarta el aviso con el motivo "no elegible: ubicación"
+
+#### Scenario: Reglas mejoradas después de calificar
+- **WHEN** un aviso calificado y todavía sin preparar quedaría descartado con las reglas vigentes
+- **THEN** el sistema lo descarta antes de gastar en prepararlo
 
 #### Scenario: Aviso abierto a LATAM
 - **WHEN** un aviso indica "Remote - LATAM" o lista a Argentina entre los países permitidos

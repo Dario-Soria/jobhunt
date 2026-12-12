@@ -1,0 +1,230 @@
+{#- Mail del resumen diario. Solo tablas y estilos inline: es lo que Gmail (web y app) respeta. -#}
+{%- set FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" -%}
+{%- set INK, MUTED, LINE, ACCENT = "#1f2328", "#6b7280", "#e6e8ec", "#3a54d6" -%}
+{%- set TONES = {
+  "ok":   {"band": "#1f9d5c", "soft": "#e7f6ee", "ink": "#146c43", "icon": "✓"},
+  "warn": {"band": "#d99a00", "soft": "#fff4d6", "ink": "#7a5200", "icon": "!"},
+  "bad":  {"band": "#d6402f", "soft": "#fdeceb", "ink": "#a8281b", "icon": "✕"},
+  "info": {"band": "#3a54d6", "soft": "#eaeefc", "ink": "#2a3fa8", "icon": "…"},
+  "off":  {"band": "#9aa1ab", "soft": "#eff1f4", "ink": "#4b5563", "icon": "–"},
+} -%}
+{%- set RUN_TONE = {"ok": "ok", "errores": "warn", "en curso": "info", "falló": "bad", "no corrió": "bad"} -%}
+{%- set RUN_LABEL = {"ok": "Bien", "errores": "Con errores", "en curso": "En curso", "falló": "Falló", "no corrió": "No corrió"} -%}
+{%- set STATE_LABEL = {"new": "nuevo", "qualified": "calificado", "prepared": "preparado", "manual": "en tu cola",
+  "sent": "enviado", "followup_sent": "seguimiento enviado", "replied": "respondió", "closed": "cerrado",
+  "discarded": "descartado"} -%}
+{%- set DELIVERY_LABEL = {"sent": "enviado", "shadow": "simulado", "failed": "falló"} -%}
+{%- set top = TONES[level] -%}
+{%- macro pill(text, tone) -%}
+<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:{{ TONES[tone].soft }};color:{{ TONES[tone].ink }};font-size:12px;font-weight:600;line-height:16px;white-space:nowrap">{{ text }}</span>
+{%- endmacro -%}
+{%- macro section(title, count=None) -%}
+<tr><td style="padding:28px 28px 10px">
+  <div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:{{ MUTED }}">{{ title }}{% if count is not none %}<span style="color:#a0a6b0;font-weight:600"> · {{ count }}</span>{% endif %}</div>
+</td></tr>
+{%- endmacro -%}
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title></head>
+<body style="margin:0;padding:0;background:#eef0f4;font-family:{{ FONT }};color:{{ INK }}">
+{#- Texto de vista previa en la bandeja de entrada. -#}
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{{ runs|length }} corridas · {{ qualified|length }} calificadas · {{ n_for_you }} para vos{% for _ in range(40) %}&#847;&zwnj;&nbsp;{% endfor %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef0f4">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid {{ LINE }}">
+
+  {#- ---------- Encabezado de color según cómo anduvo el día ---------- -#}
+  <tr><td style="background:{{ top.band }};padding:26px 28px 24px;color:#ffffff">
+    <div style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.85">jobhunt · resumen del {{ now.strftime("%d/%m") }}</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px"><tr>
+      <td style="vertical-align:middle;padding-right:12px">
+        <div style="width:36px;height:36px;border-radius:18px;background:rgba(255,255,255,.22);color:#ffffff;font-size:20px;font-weight:700;line-height:36px;text-align:center">{{ top.icon }}</div>
+      </td>
+      <td style="vertical-align:middle;font-size:23px;font-weight:700;line-height:1.25;color:#ffffff">{{ headline_text }}</td>
+    </tr></table>
+    <div style="margin-top:10px;font-size:13px;opacity:.9">Del {{ since.strftime("%d/%m %H:%M") }} al {{ now.strftime("%d/%m %H:%M") }}</div>
+  </td></tr>
+
+  {#- ---------- Números grandes ---------- -#}
+  {%- set tiles = [
+    (totals.new, "nuevos", "de " ~ totals.seen, false),
+    (qualified|length, "calificados", "puntaje alto", false),
+    (deliveries|length, "simulados" if shadow else "enviados", "modo sombra" if shadow else "postulaciones", false),
+    (n_for_you, "para vos", "en tu cola", n_for_you > 0),
+  ] -%}
+  <tr><td style="padding:22px 16px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    {%- for value, label, sub, hot in tiles %}
+      {%- if not loop.first %}<td width="8" style="font-size:0;line-height:0">&nbsp;</td>{% endif %}
+      <td width="24%" style="background:{{ '#eaeefc' if hot else '#f5f6f8' }};border-radius:12px;padding:14px 4px;text-align:center;vertical-align:top">
+        <div style="font-size:30px;font-weight:800;line-height:1;color:{{ ACCENT if hot else INK }}">{{ value }}</div>
+        <div style="margin-top:6px;font-size:13px;font-weight:600;color:{{ INK }};white-space:nowrap">{{ label }}</div>
+        <div style="margin-top:2px;font-size:11px;color:{{ MUTED }};white-space:nowrap">{{ sub }}</div>
+      </td>
+    {%- endfor %}
+    </tr></table>
+    {%- set passed = [totals.new - totals.rules_discarded, 0]|max %}
+    <div style="padding:12px 6px 0;font-size:12px;color:{{ MUTED }};text-align:center">
+      {{ totals.seen }} vistos &nbsp;→&nbsp; {{ totals.new }} nuevos &nbsp;→&nbsp; {{ passed }} pasaron las reglas &nbsp;→&nbsp; {{ totals.scored }} puntuados
+    </div>
+  </td></tr>
+
+  {#- ---------- Respuestas: lo más importante, arriba de todo ---------- -#}
+  {%- if replies %}
+  <tr><td style="padding:22px 28px 0">
+    <div style="background:{{ TONES.ok.soft }};border-radius:12px;padding:16px 18px">
+      <div style="font-size:15px;font-weight:700;color:{{ TONES.ok.ink }}">🎉 Te respondieron</div>
+      {%- for x in replies %}
+      <div style="margin-top:8px;font-size:14px"><a href="{{ x.url }}" style="color:{{ INK }};text-decoration:none"><b>{{ x.company }}</b> — {{ x.title }}</a></div>
+      {%- endfor %}
+    </div>
+  </td></tr>
+  {%- endif %}
+
+  {#- ---------- Corridas ---------- -#}
+  {{ section("Corridas", runs|length) }}
+  <tr><td style="padding:0 28px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    {%- for r in runs %}
+      {%- set tone = RUN_TONE.get(r.status, "off") %}
+      <tr><td style="padding:12px 0;border-top:1px solid {{ LINE }};vertical-align:top;width:74px">
+          <div style="font-size:16px;font-weight:700">{{ r.when.strftime("%H:%M") }}</div>
+          <div style="font-size:11px;color:{{ MUTED }}">{{ r.when.strftime("%d/%m") }}{% if r.manual %} · manual{% endif %}</div>
+        </td>
+        <td style="padding:12px 0;border-top:1px solid {{ LINE }};vertical-align:top">
+          {{ pill(RUN_LABEL.get(r.status, r.status), tone) }}
+          {%- for x in r.detail %}
+          <div style="margin-top:6px;font-size:13px;line-height:1.45;color:{{ MUTED }}">{{ x }}</div>
+          {%- endfor %}
+        </td></tr>
+    {%- else %}
+      <tr><td style="padding:12px 0;border-top:1px solid {{ LINE }}">{{ pill("No hubo ninguna corrida en el período", "bad") }}</td></tr>
+    {%- endfor %}
+    </table>
+  </td></tr>
+
+  {#- ---------- Calificados ---------- -#}
+  {%- if qualified %}
+  {{ section("Calificados", qualified|length) }}
+  <tr><td style="padding:0 28px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    {%- for x in qualified %}
+      {%- set sc = x.score or 0 %}
+      {%- set tone = "ok" if sc >= 85 else ("info" if sc >= 75 else "off") %}
+      <tr><td style="padding:12px 12px 12px 0;border-top:1px solid {{ LINE }};vertical-align:top;width:44px">
+          <div style="width:42px;height:42px;border-radius:21px;background:{{ TONES[tone].soft }};color:{{ TONES[tone].ink }};font-size:16px;font-weight:800;line-height:42px;text-align:center">{{ x.score or "–" }}</div>
+        </td>
+        <td style="padding:12px 0;border-top:1px solid {{ LINE }};vertical-align:middle">
+          <a href="{{ x.url }}" style="color:{{ INK }};text-decoration:none"><span style="font-size:15px;font-weight:700">{{ x.company }}</span><br>
+          <span style="font-size:14px;color:{{ ACCENT }}">{{ x.title }}</span></a>
+          <div style="margin-top:4px;font-size:12px;color:{{ MUTED }}">{{ STATE_LABEL.get(x.state, x.state) }}</div>
+        </td></tr>
+    {%- endfor %}
+    </table>
+  </td></tr>
+  {%- endif %}
+
+  {#- ---------- Envíos ---------- -#}
+  {%- if deliveries %}
+  {{ section("Envíos" ~ (" simulados" if shadow else ""), deliveries|length) }}
+  <tr><td style="padding:0 28px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    {%- for x in deliveries %}
+      <tr><td style="padding:10px 0;border-top:1px solid {{ LINE }};font-size:14px">
+          <a href="{{ x.url }}" style="color:{{ INK }};text-decoration:none"><b>{{ x.company }}</b> — {{ x.title }}</a>
+        </td>
+        <td align="right" style="padding:10px 0 10px 10px;border-top:1px solid {{ LINE }};white-space:nowrap">
+          {{ pill(DELIVERY_LABEL.get(x.status, x.status) ~ " · " ~ x.channel|upper, "ok" if x.status == "sent" else "off") }}
+        </td></tr>
+    {%- endfor %}
+    </table>
+  </td></tr>
+  {%- endif %}
+
+  {#- ---------- Cola manual: lo que necesita que lo hagas vos ---------- -#}
+  {{ section("Te toca a vos", manual|length) }}
+  <tr><td style="padding:0 28px">
+  {%- for m in manual %}
+    {%- set old = m.days >= 3 %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:10px;border:1px solid {{ LINE }};border-left:4px solid {{ TONES.warn.band if old else ACCENT }};border-radius:10px">
+      <tr><td style="padding:14px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td style="vertical-align:top">
+            <div style="font-size:15px;font-weight:700">{{ m.company }}</div>
+            <div style="font-size:14px;color:{{ INK }};margin-top:1px">{{ m.title }}</div>
+          </td>
+          <td align="right" style="vertical-align:top;padding-left:10px;white-space:nowrap">
+            {{ pill("hoy" if m.days == 0 else ("hace 1 día" if m.days == 1 else "hace " ~ m.days ~ " días"), "warn" if old else "info") }}
+          </td>
+        </tr></table>
+        <div style="margin-top:8px;font-size:13px;font-weight:600;color:{{ INK }}">{{ m.reason_short }}</div>
+        {%- if m.reason_detail %}<div style="margin-top:2px;font-size:13px;line-height:1.45;color:{{ MUTED }}">{{ m.reason_detail }}</div>{% endif %}
+        {%- if m.link %}
+        <div style="margin-top:12px"><a href="{{ m.link }}" style="display:inline-block;background:{{ ACCENT }};color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px">Abrir aviso →</a>
+          <span style="font-size:12px;color:{{ MUTED }};padding-left:8px">#{{ m.id }} · después: jobhunt queue done {{ m.id }}</span></div>
+        {%- endif %}
+      </td></tr>
+    </table>
+  {%- else %}
+    <div style="padding:12px 0;border-top:1px solid {{ LINE }};font-size:14px;color:{{ MUTED }}">Nada pendiente. 🙌</div>
+  {%- endfor %}
+  </td></tr>
+
+  {#- ---------- Lo que no pude hacer ---------- -#}
+  {%- if stuck or pending_llm or source_errors %}
+  {{ section("Lo que no pude hacer") }}
+  <tr><td style="padding:0 28px">
+    {%- for x in stuck %}
+    <div style="margin-bottom:8px;background:{{ TONES.warn.soft }};border-radius:10px;padding:12px 14px;font-size:14px">
+      <b>{{ x.company }}</b> — {{ x.title }} <span style="color:{{ MUTED }}">(puntaje {{ x.score }})</span>
+      <div style="margin-top:3px;font-size:13px;color:{{ TONES.warn.ink }}">Calificado, pero todavía sin CV ni respuestas{% if x.state_reason %}: {{ x.state_reason }}{% endif %}</div>
+    </div>
+    {%- endfor %}
+    {%- if pending_llm %}
+    <div style="margin-bottom:8px;background:{{ TONES.warn.soft }};border-radius:10px;padding:12px 14px;font-size:14px">
+      <b>{{ pending_llm }} avisos sin puntuar</b>
+      <div style="margin-top:3px;font-size:13px;color:{{ TONES.warn.ink }}">Falta la clave de Claude o se llegó al tope diario de gasto.</div>
+    </div>
+    {%- endif %}
+    {%- for x in source_errors %}
+    <div style="margin-bottom:8px;background:{{ TONES.bad.soft }};border-radius:10px;padding:12px 14px;font-size:14px">
+      <b>No pude leer {{ x.source }}</b>
+      <div style="margin-top:3px;font-size:13px;color:{{ TONES.bad.ink }}">{{ x.error[:150] }}</div>
+    </div>
+    {%- endfor %}
+  </td></tr>
+  {%- endif %}
+
+  {#- ---------- Costo ---------- -#}
+  {%- set pct = [((cost / budget * 100) if budget else 0)|round|int, 100]|min %}
+  {{ section("Costo de IA") }}
+  <tr><td style="padding:0 28px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="font-size:22px;font-weight:800">USD {{ "%.2f"|format(cost) }}</td>
+      <td align="right" style="font-size:12px;color:{{ MUTED }}">tope diario USD {{ "%.2f"|format(budget) }}</td>
+    </tr></table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;background:#eef0f3;border-radius:999px"><tr>
+      {%- if pct > 0 %}<td width="{{ pct }}%" style="height:8px;background:{{ TONES.bad.band if pct >= 90 else ACCENT }};border-radius:999px;font-size:0;line-height:0">&nbsp;</td>{% endif %}
+      {%- if pct < 100 %}<td style="height:8px;font-size:0;line-height:0">&nbsp;</td>{% endif %}
+    </tr></table>
+  </td></tr>
+
+  {#- ---------- Avisos de configuración y pie ---------- -#}
+  {%- if setup %}
+  <tr><td style="padding:24px 28px 0">
+    <div style="background:#f5f6f8;border-radius:10px;padding:12px 14px">
+      {%- for s in setup %}<div style="font-size:13px;line-height:1.5;color:#4b5563">ⓘ {{ s }}</div>{% endfor %}
+    </div>
+  </td></tr>
+  {%- endif %}
+  <tr><td style="padding:26px 28px 28px">
+    <div style="border-top:1px solid {{ LINE }};padding-top:16px;font-size:12px;line-height:1.5;color:{{ MUTED }};text-align:center">
+      Si un día no te llega este resumen a las {{ report_hour }}, la PC estaba apagada o falló el envío: mirá <code>data/logs</code>.
+    </div>
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body></html>

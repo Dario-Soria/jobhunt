@@ -29,9 +29,24 @@ def _add_flags(conn, job_id: int, flags: list[str]) -> None:
     conn.execute("UPDATE jobs SET flags = ? WHERE id = ?", (dumps(cur), job_id))
 
 
+def recheck_qualified(conn: sqlite3.Connection) -> int:
+    """Vuelve a pasar las reglas a los calificados que todavía no se prepararon: si las reglas mejoraron
+    (p.ej. un patrón nuevo de "solo EE. UU."), no se gasta en preparar algo que hoy se descartaría."""
+    n = 0
+    for job in [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE state = 'qualified'")]:
+        remote = None if job["remote"] is None else bool(job["remote"])
+        rr = apply_rules(job["title"], job["location"] or "", remote, job["description"] or "",
+                         loads(job["extra"], {}), job["primary_source"] or "")
+        if rr.decision == "discard":
+            transition(conn, job["id"], "discarded", f"{rr.reason} [revisión de calificados]")
+            n += 1
+    return n
+
+
 def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None) -> dict:
     stats = {"rules_discarded": 0, "pending_llm": 0, "scored": 0, "qualified": 0, "below_threshold": 0,
              "proposed_companies": 0, "llm_errors": 0, "discard_reasons": {}}
+    stats["rechecked_discarded"] = recheck_qualified(conn)
     min_score = int(cfg.get("thresholds.min_score", 75))
     llm_ok = llm is not None and llm.available()
     budget_hit = False

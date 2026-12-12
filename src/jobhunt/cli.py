@@ -19,7 +19,7 @@ def cmd_run(cfg, args) -> int:
     from jobhunt.run import run
 
     stages = set(args.stages.split(",")) if args.stages else None
-    stats = run(cfg, stages=stages, send_digest=not args.no_digest_email)
+    stats = run(cfg, stages=stages, send_digest=not args.no_digest_email, scheduled=args.scheduled)
     print(json.dumps({k: v for k, v in stats.items()}, ensure_ascii=False, indent=1, default=str)[:6000])
     return 0
 
@@ -293,6 +293,52 @@ def cmd_resume(cfg, args) -> int:
     return 0
 
 
+def cmd_report(cfg, args) -> int:
+    """Resumen diario por mail (lo dispara la tarea programada jobhunt-report a las 13:00)."""
+    from jobhunt.db import connect
+    from jobhunt.report import send_report
+    from jobhunt.run import setup_logging
+
+    setup_logging(cfg)
+    conn = connect(cfg.db_path)
+    try:
+        res = send_report(conn, cfg, send=not args.no_send, sample=args.sample)
+    finally:
+        conn.close()
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0 if (res["sent"] or args.no_send) else 1
+
+
+def cmd_mail_setup(cfg, args) -> int:
+    """Guarda la contraseña de aplicación de Gmail (entrada oculta) y manda un mail de prueba."""
+    import getpass
+
+    import keyring
+
+    from jobhunt.report import SMTP_KEYRING_SERVICE, SmtpMailer, report_to
+
+    sender = cfg.get("gmail.sender", "")
+    if not sender:
+        print("Falta gmail.sender en config.yaml (tu dirección de Gmail).")
+        return 2
+    print(f"Cuenta: {sender}")
+    print("Creá la contraseña en https://myaccount.google.com/apppasswords (requiere verificación en 2 pasos).")
+    pw = getpass.getpass("Pegá la contraseña de aplicación (no se ve al escribir): ").replace(" ", "").strip()
+    if not pw:
+        print("No se guardó nada.")
+        return 2
+    mailer = SmtpMailer(sender, pw)
+    try:
+        mailer.send(report_to(cfg), "[jobhunt] Prueba de mail",
+                    "Si te llegó esto, el resumen diario y los avisos de falla ya pueden salir.")
+    except Exception as e:
+        print(f"No pude mandar el mail de prueba ({e}). No se guardó la contraseña.")
+        return 1
+    keyring.set_password(SMTP_KEYRING_SERVICE, sender, pw)
+    print(f"Listo: mandé un mail de prueba a {report_to(cfg)} y guardé la contraseña en el Administrador de credenciales.")
+    return 0
+
+
 def cmd_schedule(cfg, args) -> int:
     script = cfg.root / "scripts" / "register_task.ps1"
     cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)] + (["-Remove"] if args.remove else [])
@@ -307,6 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="corrida completa (lo que dispara la tarea programada)")
     r.add_argument("--stages", help="subconjunto: collect,qualify,prepare,deliver,track,digest")
     r.add_argument("--no-digest-email", action="store_true", help="escribe el digest pero no lo manda por mail")
+    r.add_argument("--scheduled", action="store_true", help="la lanza la tarea programada: no corre después de la hora del resumen")
     r.set_defaults(fn=cmd_run)
 
     sub.add_parser("status", help="resumen del estado").set_defaults(fn=cmd_status)
@@ -337,11 +384,17 @@ def build_parser() -> argparse.ArgumentParser:
     sk.set_defaults(fn=cmd_set_key)
     sub.add_parser("check-llm", help="prueba que la clave de Claude funcione (1 llamada mínima)").set_defaults(fn=cmd_check_llm)
     sub.add_parser("gmail-auth", help="autoriza Gmail (una vez)").set_defaults(fn=cmd_gmail_auth)
+    rp = sub.add_parser("report", help="manda el resumen diario por mail (lo dispara la tarea de las 13:00)")
+    rp.add_argument("--no-send", action="store_true", help="lo arma y lo guarda en data/reports sin mandarlo")
+    rp.add_argument("--sample", action="store_true",
+                    help="manda un ejemplo con [ejemplo] en el asunto, sin mover el período del próximo resumen")
+    rp.set_defaults(fn=cmd_report)
+    sub.add_parser("mail-setup", help="guarda la contraseña de aplicación de Gmail para el resumen y los avisos").set_defaults(fn=cmd_mail_setup)
     sub.add_parser("profile", help="valida data/profile.yaml").set_defaults(fn=cmd_profile)
     sub.add_parser("import-connections", help="importa data/Connections.csv").set_defaults(fn=cmd_import_connections)
     sub.add_parser("stop", help="interruptor de emergencia: frena todo envío").set_defaults(fn=cmd_stop)
     sub.add_parser("resume", help="desactiva el interruptor de emergencia").set_defaults(fn=cmd_resume)
-    s = sub.add_parser("schedule", help="registra la tarea programada de Windows (08:00, 12:00 y 16:00)")
+    s = sub.add_parser("schedule", help="registra las tareas programadas de Windows (corridas 08:00 y 12:00; resumen 13:00)")
     s.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_schedule)
     return p

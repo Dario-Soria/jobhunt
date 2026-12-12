@@ -1,6 +1,7 @@
 """CV adaptado: selecciona y reordena hechos del perfil (design D5). Nunca agrega hechos nuevos."""
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from jobhunt.llm import LLM, obj
 from jobhunt.profile import Profile
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+log = logging.getLogger("jobhunt")
 
 SELECTION_SCHEMA = obj(
     {
@@ -96,7 +98,17 @@ def render_pdf(html: str, out_path: Path) -> Path:
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        try:
+            browser = pw.chromium.launch(headless=True)
+        except Exception as e:
+            # Sin el navegador de Playwright, el Chrome instalado en Windows también imprime PDF.
+            from jobhunt.deliver.browser import _CANDIDATES
+
+            exe = next((p for p in _CANDIDATES if p.is_file()), None)
+            if exe is None:
+                raise
+            log.warning("navegador de Playwright no disponible (%s); uso %s", str(e).splitlines()[0], exe)
+            browser = pw.chromium.launch(headless=True, executable_path=str(exe))
         page = browser.new_page()
         page.set_content(html, wait_until="load")
         page.pdf(path=str(out_path), format="Letter", print_background=True, prefer_css_page_size=True)

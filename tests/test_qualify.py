@@ -32,6 +32,9 @@ from tests.conftest import FakeClaude, default_responder
     ("Enterprise Sales Engineer", "Anywhere in the World", True, "Location: Illinois, USA, Remote; Minnesota, USA, Remote",
      {}, "weworkremotely", "discard", "Estados Unidos"),
     ("Forward Deployed Engineer", "Anywhere in the World", True, "Remote, California, United States, AMER", {}, "weworkremotely", "discard", "Estados Unidos"),
+    # Caso Tebra (10/12/2026): guion en vez de coma.
+    ("AI Senior Forward Deployed Engineer", "Anywhere in the World", True, "Locations: United States - Remote", {}, "weworkremotely", "discard", "Estados Unidos"),
+    ("Forward Deployed Engineer", "Anywhere in the World", True, "Location: United States - Remote or Argentina - Remote", {}, "weworkremotely", "pass", ""),
     ("Forward Deployed Engineer", "Anywhere in the World", True, "Remote, New York, United States; Remote, Buenos Aires, Argentina",
      {}, "weworkremotely", "pass", ""),
 ])

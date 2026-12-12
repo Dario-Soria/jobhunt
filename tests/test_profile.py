@@ -38,7 +38,10 @@ def test_run_aborts_before_collecting_when_profile_invalid(cfg, conn):
     (cfg.data_dir / "profile.yaml").write_text("name: X\n", encoding="utf-8")
     out = run(cfg, stages={"collect", "digest"}, send_digest=False)
     assert "aborted" in out
-    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    # La corrida queda registrada como fallida (para el resumen nocturno), pero no recolectó nada.
+    runs = conn.execute("SELECT stats FROM runs").fetchall()
+    assert len(runs) == 1 and '"failed": true' in runs[0]["stats"] and "perfil" in runs[0]["stats"]
+    assert conn.execute("SELECT COUNT(*) FROM source_runs").fetchone()[0] == 0
     digests = list((cfg.data_dir / "digests").glob("*.html"))
     assert digests and "Corrida abortada" in digests[0].read_text(encoding="utf-8")
 
@@ -72,6 +75,15 @@ def test_sensitive_questions_are_never_answered(profile, label, cat):
 def test_previously_worked_uses_profile_history(profile):
     assert decide_field(profile, "Have you previously worked for Fin (formerly Intercom) or Salesforce?").answer == "No"
     assert decide_field(profile, "Have you ever worked at HelpSystems?").answer == "Yes"
+
+
+@pytest.mark.parametrize("label,key", [
+    # Formulario de BambooHR (Parser).
+    ("Address", "address"), ("City", "city"), ("Province", "province"), ("Postal Code", "postal_code"),
+    ("State/Province", "province"), ("ZIP", "postal_code"), ("Email Address", "email"),
+])
+def test_address_fields_are_standard(label, key):
+    assert standard_key(label) == key
 
 
 def test_consent_like_labels_are_not_standard(profile):

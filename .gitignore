@@ -13,3 +13,6 @@ token.json
 
 # Datos privados del candidato (perfil, conexiones, base, capturas, CVs generados)
 data/
+
+# Navegadores de Playwright (se instalan aparte, ver src/jobhunt/__init__.py)
+.playwright-browsers/

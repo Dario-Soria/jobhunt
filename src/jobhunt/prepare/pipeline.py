@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
+import traceback
 from typing import Optional
 
 from jobhunt.config import Config
@@ -10,13 +12,16 @@ from jobhunt.contacts import best_email_contact, discover_contacts
 from jobhunt.db import dumps, loads, now_iso
 from jobhunt.forms import decide_field
 from jobhunt.http import Http
-from jobhunt.llm import LLM, BudgetExceeded, LLMRefusal
+from jobhunt.llm import LLM, BudgetExceeded
 from jobhunt.prepare import cv as cvmod
 from jobhunt.prepare import writer
 from jobhunt.prepare.judge import Verdict, generate_with_judge, hard_checks, judge
 from jobhunt.profile import Profile
 from jobhunt.qualify.segments import priority_key
 from jobhunt.state import transition
+
+log = logging.getLogger("jobhunt")
+MAX_PREPARE_ATTEMPTS = 3  # después de tantos errores seguidos, el aviso pasa a la cola manual
 
 GENERIC_QUESTIONS = [
     "Why are you interested in this role at {company}?",
@@ -175,10 +180,22 @@ def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, l
             new_state = prepare_job(conn, cfg, profile, llm, http, job)
         except BudgetExceeded:
             break
-        except (LLMRefusal, ValueError, KeyError) as e:
+        except Exception as e:  # un aviso que falla no frena a los demás ni al resto de la corrida
             stats["errors"] += 1
-            conn.execute("UPDATE jobs SET state_reason = ? WHERE id = ?", (f"error preparando: {e}"[:300], job["id"]))
-            conn.commit()
+            msg = str(e).splitlines()[0] if str(e) else type(e).__name__
+            log.error("error preparando %s — %s: %s\n%s", job["company"], job["title"], msg, traceback.format_exc())
+            fails = conn.execute(
+                "SELECT COUNT(*) FROM job_events WHERE job_id = ? AND to_state = 'qualified' AND reason LIKE 'error preparando%'",
+                (job["id"],)).fetchone()[0] + 1
+            stats.setdefault("failed", []).append(f"{job['company']} — {job['title']}: {msg}"[:300])
+            if fails >= MAX_PREPARE_ATTEMPTS:
+                # Se deja de reintentar (cada intento gasta LLM): queda para hacerlo a mano.
+                enqueue_manual(conn, job["id"], "ats", f"no pude preparar los materiales ({fails} intentos)",
+                               job.get("apply_url") or job.get("url"), msg[:500])
+                transition(conn, job["id"], "manual", f"error preparando ({fails} intentos): {msg}"[:300])
+                stats["manual"] += 1
+            else:
+                transition(conn, job["id"], "qualified", f"error preparando (intento {fails}): {msg}"[:300])
             continue
         transition(conn, job["id"], new_state, "materiales listos" if new_state == "prepared" else "materiales rechazados")
         stats[new_state] += 1
