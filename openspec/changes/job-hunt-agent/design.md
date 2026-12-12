@@ -29,8 +29,8 @@ Proyecto nuevo, sin código previo (ver proposal.md - Why). Restricciones que da
 Python por el ecosistema (Playwright, clientes de Google y Anthropic, parsing). SQLite como estado único (empresas, avisos, scores, contactos, postulaciones, mensajes, eventos). Un lock file impide corridas solapadas.
 *Alternativas:* Node (Playwright nativo, pero peor para el resto); Postgres (innecesario para un solo usuario).
 
-### D2. Disparo con Programador de tareas de Windows (08:00, 12:00 y 16:00 ART)
-Corridas cortas y re-entrantes en vez de un daemon. Si la PC estuvo apagada, la siguiente corrida procesa todo lo pendiente; los follow-ups se calculan por fecha, no por "corrida perdida".
+### D2. Disparo con Programador de tareas de Windows (corridas 08:00 y 12:00 ART, resumen 13:00)
+Corridas cortas y re-entrantes en vez de un daemon. Después del resumen de las 13:00 no corre nada programado hasta el día siguiente (pedido del candidato, 2026-12-12). Si la PC estuvo apagada, la siguiente corrida procesa todo lo pendiente; los follow-ups se calculan por fecha, no por "corrida perdida".
 *Alternativas:* daemon permanente (más frágil); nube gratuita (IP de datacenter, más CAPTCHAs); rutina de Claude Code (menos predecible y difícil de testear).
 
 ### D3. Fuentes como adaptadores enchufables + registro curado de empresas

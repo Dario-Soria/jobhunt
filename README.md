@@ -15,7 +15,7 @@ Diseño y requisitos: [`openspec/changes/job-hunt-agent/`](openspec/changes/job-
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\python -m playwright install chromium
+$env:PLAYWRIGHT_BROWSERS_PATH = ".playwright-browsers"; .\.venv\Scripts\python -m playwright install chromium
 copy config.example.yaml config.yaml
 ```
 
@@ -67,13 +67,33 @@ Sin credenciales, el agente recolecta y filtra por reglas, pero no puntúa ni pr
 
 Sin Gmail, el digest queda en `data/digests/` y los emails van a la cola manual.
 
-### 5. Programarlo
+### 5. Resumen diario por mail
+
+Todos los días a las 13:00 te llega un mail con cada corrida del día, la de las 08:00 y la de las 12:00 (bien, con errores, falló o no corrió), lo que hizo el agente y lo que quedó pendiente. Si una corrida falla, además llega un aviso en el momento (uno por día).
+
+1. Poné tu Gmail en `gmail.sender` de `config.yaml`.
+2. Creá una contraseña de aplicación en https://myaccount.google.com/apppasswords (requiere verificación en 2 pasos).
+3. Corré esto y pegala cuando la pida (no se ve al escribir; queda en el Administrador de credenciales y te llega un mail de prueba):
+
+```powershell
+.\.venv\Scripts\python -m jobhunt mail-setup
+```
+
+Para verlo sin mandarlo: `jobhunt report --no-send` (queda en `data/reports`). Si un día no te llega el resumen, la PC estaba apagada o falló el envío: mirá `data/logs`.
+
+### 6. Programarlo
 
 ```powershell
 .\.venv\Scripts\python -m jobhunt schedule
 ```
 
-Registra la tarea "jobhunt" a las 08:00, 12:00 y 16:00, con "ejecutar en cuanto sea posible". Para quitarla: `jobhunt schedule --remove`.
+Registra la tarea "jobhunt" a las 08:00 y 12:00 y la tarea "jobhunt-report" (resumen diario) a las 13:00, con "ejecutar en cuanto sea posible". Después del resumen no corre nada más hasta el día siguiente: si la PC estaba apagada y una corrida programada arranca pasadas las 13:00, se omite. Para quitarlas: `jobhunt schedule --remove`.
+
+Los navegadores de Playwright se instalan dentro del proyecto, porque la tarea programada no siempre ve los de `%LOCALAPPDATA%`:
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = ".playwright-browsers"; .\.venv\Scripts\python -m playwright install chromium
+```
 
 ## Uso diario
 

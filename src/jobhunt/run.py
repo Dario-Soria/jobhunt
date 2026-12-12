@@ -33,9 +33,16 @@ def setup_logging(cfg: Config) -> None:
 
 
 def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = True, llm_client=None,
-        mailer=None, filler=None, http: Optional[Http] = None) -> dict:
+        mailer=None, filler=None, http: Optional[Http] = None, alert: bool = True, scheduled: bool = False,
+        now: Optional[datetime] = None) -> dict:
     stages = stages or {"collect", "qualify", "prepare", "deliver", "track", "digest"}
     setup_logging(cfg)
+    if scheduled and past_daily_cutoff(cfg, now):
+        # La tarea "ejecuta en cuanto sea posible": si la PC estuvo apagada, una corrida de la mañana
+        # arrancaría tarde. Después del resumen del día no se hace nada más hasta el día siguiente.
+        msg = f"corrida programada omitida: ya pasó la hora del resumen ({cfg.get('report.time', '13:00')})"
+        log.info(msg)
+        return {"skipped": msg}
     lock = RunLock(cfg.data_dir / "run.lock")
     try:
         lock.acquire()
@@ -44,6 +51,7 @@ def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = T
         return {"skipped": str(e)}
     conn = connect(cfg.db_path)
     stats: dict = {"notes": []}
+    run_id = None
     try:
         try:
             profile = load_profile(cfg.data_dir / "profile.yaml")
@@ -54,6 +62,10 @@ def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = T
                 from jobhunt import digest
 
                 digest.write_and_send(conn, cfg, mailer, stats, stats["notes"], send=send_digest)
+            err = [{"stage": "perfil", "error": _first_line(e)}]
+            finish_run(conn, start_run(conn), {"errors": err, "failed": True})
+            if alert:
+                _alert(conn, cfg, err, mailer)
             return {"aborted": str(e)}
 
         n_conn = import_connections(conn, cfg.data_dir / "Connections.csv")
@@ -74,49 +86,108 @@ def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = T
             stats["notes"].append("Interruptor STOP activo: no se envía nada.")
 
         run_id = start_run(conn)
+        stage = lambda name, fn: _stage(stats, name, fn)  # noqa: E731
         if "collect" in stages:
             ctx = SourceContext(http=http, cfg=cfg, companies=active_companies(conn))
-            stats["discovery"] = run_discovery(conn, ctx, enabled_sources(cfg), run_id)
-            log.info("recolección: %s nuevos de %s vistos, %s cerrados", stats["discovery"]["new"], stats["discovery"]["seen"], stats["discovery"]["closed"])
+            res = stage("recolección", lambda: run_discovery(conn, ctx, enabled_sources(cfg), run_id))
+            if res is not None:
+                stats["discovery"] = res
+                log.info("recolección: %s nuevos de %s vistos, %s cerrados", res["new"], res["seen"], res["closed"])
         if "qualify" in stages:
             from jobhunt.qualify.pipeline import qualify_new_jobs
 
-            stats["qualify"] = qualify_new_jobs(conn, cfg, profile, llm)
-            log.info("calificación: %s", {k: v for k, v in stats["qualify"].items() if k != "discard_reasons"})
+            res = stage("calificación", lambda: qualify_new_jobs(conn, cfg, profile, llm))
+            if res is not None:
+                stats["qualify"] = res
+                log.info("calificación: %s", {k: v for k, v in res.items() if k != "discard_reasons"})
         if "prepare" in stages:
             from jobhunt.prepare.pipeline import prepare_qualified
 
-            stats["prepare"] = prepare_qualified(conn, cfg, profile, llm, http)
-            log.info("preparación: %s", stats["prepare"])
+            res = stage("preparación", lambda: prepare_qualified(conn, cfg, profile, llm, http))
+            if res is not None:
+                stats["prepare"] = res
+                log.info("preparación: %s", res)
+                for f in res.get("failed", []):
+                    stats.setdefault("errors", []).append({"stage": "preparación", "error": f})
         if "deliver" in stages:
             from jobhunt.deliver.pipeline import deliver_prepared
 
-            stats["deliver"] = deliver_prepared(conn, cfg, profile, llm, mailer, filler, http=http)
-            log.info("envío: %s", stats["deliver"])
+            res = stage("envío", lambda: deliver_prepared(conn, cfg, profile, llm, mailer, filler, http=http))
+            if res is not None:
+                stats["deliver"] = res
+                log.info("envío: %s", res)
         if "track" in stages:
             from jobhunt.tracking import check_replies, send_followups
 
-            stats["replies"] = check_replies(conn, mailer, cfg.get("gmail.sender", ""))
-            stats["followups"] = send_followups(conn, cfg, profile, llm, mailer)
+            res = stage("respuestas", lambda: check_replies(conn, mailer, cfg.get("gmail.sender", "")))
+            if res is not None:
+                stats["replies"] = res
+            res = stage("seguimientos", lambda: send_followups(conn, cfg, profile, llm, mailer))
+            if res is not None:
+                stats["followups"] = res
         try:
             from jobhunt.pending import write_page
 
             stats["pending_page"] = str(write_page(conn, cfg, profile))
         except Exception as e:  # la página es una comodidad: no frena la corrida
             log.warning("no pude generar la página de pendientes: %s", e)
-        finish_run(conn, run_id, {k: v for k, v in stats.items() if k != "notes"})
         if "digest" in stages and _digest_due(conn, cfg):
             from jobhunt import digest
 
-            stats["digest"] = digest.write_and_send(conn, cfg, mailer, stats, stats["notes"], send=send_digest)
-            log.info("digest: %s", stats["digest"])
+            res = stage("digest", lambda: digest.write_and_send(conn, cfg, mailer, stats, stats["notes"], send=send_digest))
+            if res is not None:
+                stats["digest"] = res
+                log.info("digest: %s", res)
+        finish_run(conn, run_id, {k: v for k, v in stats.items() if k != "notes"})
+        if stats.get("errors") and alert:
+            _alert(conn, cfg, stats["errors"], mailer)
         return stats
-    except Exception:
+    except Exception as e:
         log.error("error en la corrida:\n%s", traceback.format_exc())
+        err = [{"stage": "corrida", "error": _first_line(e)}]
+        try:
+            if run_id is None:
+                run_id = start_run(conn)
+            finish_run(conn, run_id, {"errors": err, "failed": True})
+        except Exception:
+            pass
+        if alert:
+            _alert(conn, cfg, err, mailer)
         raise
     finally:
         conn.close()
         lock.release()
+
+
+def _first_line(e: BaseException) -> str:
+    return (str(e).strip().splitlines() or [type(e).__name__])[0][:500]
+
+
+def _stage(stats: dict, name: str, fn):
+    """Corre una etapa; si falla, lo anota y la corrida sigue con las demás (el resumen diario lo cuenta)."""
+    try:
+        return fn()
+    except Exception as e:
+        log.error("falló la etapa %s: %s\n%s", name, _first_line(e), traceback.format_exc())
+        stats.setdefault("errors", []).append({"stage": name, "error": _first_line(e)})
+        return None
+
+
+def _alert(conn, cfg: Config, errors: list[dict], mailer=None) -> None:
+    """Aviso inmediato por mail cuando algo falla (uno por día; el detalle va en el resumen diario)."""
+    try:
+        from jobhunt.report import report_mailer, send_alert
+
+        send_alert(conn, cfg, errors, mailer=report_mailer(cfg) or mailer)
+    except Exception as e:
+        log.warning("no pude mandar el aviso de falla: %s", e)
+
+
+def past_daily_cutoff(cfg: Config, now: Optional[datetime] = None) -> bool:
+    """True si ya pasó la hora del resumen diario (report.time): desde ahí no corre nada programado hasta mañana."""
+    hh, mm = (int(x) for x in str(cfg.get("report.time", "13:00")).split(":"))
+    now = now or datetime.now()
+    return (now.hour, now.minute) >= (hh, mm)
 
 
 def _digest_due(conn, cfg: Config) -> bool:

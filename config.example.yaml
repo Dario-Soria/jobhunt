@@ -21,8 +21,14 @@ limits:
   prepare_per_run: 0           # 0 = el doble del tope diario de postulaciones
 
 digest:
-  hour: 15                     # un digest por día, en la primera corrida desde esta hora (local)
+  hour: 15                     # un digest por día, en la primera corrida desde esta hora (local). Con corridas
+                               # solo a las 08 y 12 no sale: el único mail del día es el resumen de las 13:00
   every_run: false
+
+report:                        # resumen diario por mail (tarea "jobhunt-report"; ver `jobhunt mail-setup`)
+  time: "13:00"                # hora del resumen (la tarea la fija scripts/register_task.ps1); después no corre nada programado hasta mañana
+  to: ""                       # vacío = gmail.sender
+  expected_runs: ["08:00", "12:00"]   # para avisar cuando una corrida programada no se hizo
 
 contacts:
   verify_smtp: true            # verifica emails deducidos (si tu ISP bloquea el puerto 25, quedan "no verificados")

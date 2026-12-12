@@ -59,9 +59,11 @@ NEGATIVE_GEO_TEXT = re.compile(
     r"\b(us|u\.s\.)\s+citizens?\s*(only|,|;)|us\s+citizen/visa\s+only",
     re.I,
 )
-# Líneas de ubicación copiadas del ATS dentro de la descripción ("Illinois, USA, Remote", "Remote, California, United States").
+# Líneas de ubicación copiadas del ATS dentro de la descripción ("Illinois, USA, Remote", "United States - Remote",
+# "Remote, California, United States").
 US_LOCATION_LINE = re.compile(
-    r"\b(usa|united\s+states)\s*,\s*remote\b|\bremote\s*,\s*[a-z]+(\s[a-z]+)?\s*,\s*(usa|united\s+states)\b", re.I)
+    r"\b(usa|united\s+states(\s+of\s+america)?)\s*(,|-|–|—|\(|\|)\s*remote\b|"
+    r"\bremote\s*,\s*[a-z]+(\s[a-z]+)?\s*,\s*(usa|united\s+states)\b", re.I)
 LATAM_MENTION = re.compile(r"\b(argentina|buenos\s+aires|latam|latin\s+america|south\s+america)\b", re.I)
 DEGREE = re.compile(
     r"(bachelor'?s|bs/ba|b\.s\.|ba/bs|4[\s-]year|four[\s-]year|undergraduate)\s+(degree|in)|degree\s+(in|from)\s+(computer|engineering|a\s+related)|"

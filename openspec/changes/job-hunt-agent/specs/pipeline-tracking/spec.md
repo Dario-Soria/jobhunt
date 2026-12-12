@@ -49,6 +49,28 @@ El sistema SHALL enviar al candidato un digest diario por email con: respuestas 
 - **WHEN** hay oportunidades en la cola manual
 - **THEN** el digest las lista ordenadas por segmento y puntaje, con el link para completarlas y el motivo
 
+### Requirement: Resumen diario por mail
+El sistema SHALL mandar al candidato todos los días a las 13:00 un resumen por email con cada corrida programada del período y su resultado (bien, con errores, falló o no corrió), lo que hizo (avisos nuevos, puntuados, calificados, materiales, envíos, respuestas), lo que no hizo o quedó pendiente (calificados sin preparar y por qué, fuentes con error, cola manual con su antigüedad) y el costo de LLM. El resumen MUST salir aunque las corridas del día hayan fallado, y MUST cubrir desde el último resumen enviado si hubo días sin enviar. Después del resumen el sistema MUST NOT ejecutar corridas programadas hasta el día siguiente, aunque la PC se prenda tarde.
+
+#### Scenario: Día con una corrida caída y otra que no se hizo
+- **WHEN** la corrida de las 08:00 no se ejecutó porque la PC estaba apagada y la de las 12:00 falló en la preparación
+- **THEN** el resumen de las 13:00 las marca como "falló" (con el error) y "no corrió", y el asunto lo dice
+
+#### Scenario: La PC se prende después del resumen
+- **WHEN** la PC estuvo apagada a las 12:00 y se prende a las 15:00
+- **THEN** la corrida programada de las 12:00 se omite y no se hace nada hasta las 08:00 del día siguiente
+
+#### Scenario: Mail no configurado
+- **WHEN** no hay forma de mandar el mail
+- **THEN** el resumen queda en `data/reports`, el log registra el error y la ventana del próximo resumen no avanza
+
+### Requirement: Aviso de fallas y corridas tolerantes
+El sistema MUST seguir con las demás etapas cuando una etapa de la corrida falla, MUST registrar el error en la corrida y SHALL avisar al candidato por email en el momento, como mucho una vez por día. Un aviso cuya preparación falla SHALL reintentarse en las corridas siguientes y, después de 3 intentos, MUST pasar a la cola manual para no seguir gastando LLM.
+
+#### Scenario: Falla al generar el PDF del CV
+- **WHEN** no se puede generar el PDF del CV de un aviso calificado
+- **THEN** la corrida sigue con el envío y el digest, el error queda registrado, el candidato recibe un aviso por email y el aviso se reintenta en la próxima corrida
+
 ### Requirement: Página de pendientes
 El sistema MUST regenerar en cada corrida una página local con cada ítem sin resolver de la cola manual: motivo, link para abrir la postulación, CV adaptado, respuestas y borradores con botón de copiar, y el comando para marcarlo como hecho. MUST ofrecer un acceso directo en el escritorio que la regenere y la abra, y un comando que deje cargado en Chrome, sin enviar, el formulario de un pendiente de un ATS soportado.
 
