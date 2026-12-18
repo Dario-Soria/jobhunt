@@ -46,6 +46,7 @@ llm:
   large_model: claude-opus-5-5    # redacción y juez
   server_side_fallbacks: true     # reintento del lado del servidor si el modelo grande rechaza un pedido
   daily_budget_usd: 3.0
+  delivery_reserve_usd: 0.5      # la preparación (modelo grande) se frena cuando queda menos que esto, para que el envío pueda responder formularios
   # USD por millón de tokens [input, output]
   prices:
     claude-haiku-5-5: [0.10, 0.50]

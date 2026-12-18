@@ -183,7 +183,13 @@ def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, l
         return stats
     jobs.sort(key=lambda j: priority_key(j["segment"], j["score"]))
     cap = int(cfg.get("limits.prepare_per_run", 0)) or 2 * int(cfg.get("limits.applications_per_day", 10))
+    # Preparar con el modelo grande cuesta ~USD 0.30 por aviso: se deja una reserva para que el envío pueda
+    # responder las preguntas abiertas de los formularios de lo que ya está preparado.
+    reserve = float(cfg.get("llm.delivery_reserve_usd", 0.5))
     for job in jobs[:cap]:
+        if llm.budget_left() < reserve:
+            stats["budget_reserved"] = True
+            break
         try:
             new_state = prepare_job(conn, cfg, profile, llm, http, job)
         except BudgetExceeded:

@@ -25,12 +25,17 @@ ADJACENT_ROLE = re.compile(
 JUNIOR = re.compile(r"\b(junior|jr\.?|intern(ship)?|trainee|entry[\s-]level|graduate|new\s+grad|associate|apprentice|working\s+student)\b|\b(engineer|architect)\s+i\b", re.I)
 NON_TARGET_FUNCTION = re.compile(r"\b(account\s+executive|sdr|bdr|recruit\w*|talent\s+acquisition|accountant|counsel|paralegal|designer|nurse|driver)\b", re.I)
 
-# Elegibilidad geográfica
-POSITIVE_GEO = re.compile(
-    r"\b(latam|latin\s+america|south\s+america|americas|amer|argentina|buenos\s+aires|anywhere|worldwide|"
-    r"global(ly)?|work\s+from\s+anywhere|any\s+location|international)\b|utc\s*-\s*3|gmt\s*-\s*3|\bart\b",
-    re.I,
-)
+# Elegibilidad geográfica. Solo se mira la ubicación (y la cabecera de HN), nunca palabras sueltas de la
+# descripción: "global company" o "international customers" no dicen nada de dónde se puede vivir.
+# Nombra Argentina/LATAM: elegible.
+LATAM_GEO = re.compile(
+    r"\b(latam|latin\s+america|south\s+america|argentina|buenos\s+aires)\b|utc\s*-\s*3|gmt\s*-\s*3|\bart\b", re.I)
+# Todo el mundo: elegible, salvo que la misma ubicación nombre EE. UU./Canadá ("Anywhere, US", "Global (USA)").
+WORLD_GEO = re.compile(r"\b(anywhere|worldwide|global(ly)?|work\s+from\s+anywhere|any\s+location|international)\b", re.I)
+# "Americas"/"AMER" muchas veces es solo EE. UU. y Canadá: lo decide el LLM leyendo el aviso.
+AMERICAS_GEO = re.compile(r"\b(americas|amer)\b", re.I)
+NAMES_US_CA = re.compile(r"\b(united\s+states|canada|north\s+america)\b", re.I)
+NAMES_US_CS = re.compile(r"\b(US|USA|U\.S\.A?\.?)(?![\w.])")
 # Países LATAM cercanos: un aviso restringido a ellos puede o no aceptar Argentina -> lo decide el LLM.
 NEAR_LATAM = re.compile(r"\b(mexico|m[eé]xico|brazil|brasil|s[aã]o\s+paulo|colombia|bogot[aá]|chile|santiago|peru|lima|uruguay|montevideo|costa\s+rica)\b", re.I)
 _NON_PLACE = re.compile(
@@ -131,8 +136,15 @@ def geo_check(location: str, remote: Optional[bool], description: str, extra: di
         if LATAM_MENTION.search(desc):
             return "eligible", "la descripción menciona Argentina/LATAM"
         return "ambiguous", "WWR dice 'Anywhere in the World' (no es confiable)"
-    if POSITIVE_GEO.search(loc + " " + header):
-        return "eligible", "ubicación abierta a LATAM/global"
+    head = loc + " " + header
+    if LATAM_GEO.search(head):
+        return "eligible", "la ubicación incluye Argentina/LATAM"
+    if WORLD_GEO.search(head) or AMERICAS_GEO.search(head):
+        if NAMES_US_CA.search(head) or NAMES_US_CS.search(head):
+            return "ambiguous", f"dice global/Américas pero nombra EE. UU./Canadá ({location})"
+        if not WORLD_GEO.search(head):
+            return "ambiguous", f"'Americas/AMER' puede ser solo EE. UU./Canadá ({location})"
+        return "eligible", "ubicación abierta a todo el mundo"
     places = location_places(loc)
     is_remote = remote is True or bool(re.search(r"remote", loc + " " + header, re.I))
     if places:
@@ -143,8 +155,8 @@ def geo_check(location: str, remote: Optional[bool], description: str, extra: di
     if remote is False and not is_remote:
         return "not_eligible", "presencial/híbrido"
     if is_remote:
-        if POSITIVE_GEO.search(desc[:6000]) and not places:
-            return "eligible", "remoto; la descripción admite LATAM/global"
+        # Antes una palabra suelta de la descripción ("global", "international") lo daba por elegible sin
+        # preguntarle al LLM: así pasaban avisos solo para EE. UU./Canadá.
         return "ambiguous", "remoto sin detalle de países"
     return "not_eligible", "sin indicio de remoto"
 

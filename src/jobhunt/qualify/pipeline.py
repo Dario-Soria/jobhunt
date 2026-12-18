@@ -58,10 +58,15 @@ def recheck_qualified(conn: sqlite3.Connection) -> int:
     n = 0
     for job in [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE state = 'qualified'")]:
         remote = None if job["remote"] is None else bool(job["remote"])
+        extra = loads(job["extra"], {})
         rr = apply_rules(job["title"], job["location"] or "", remote, job["description"] or "",
-                         loads(job["extra"], {}), job["primary_source"] or "")
+                         extra, job["primary_source"] or "")
         if rr.decision == "discard":
             transition(conn, job["id"], "discarded", f"{rr.reason} [revisión de calificados]")
+            n += 1
+        elif rr.decision == "ambiguous" and "eligibility_llm" not in extra:
+            # Pasó como elegible con reglas viejas: antes de gastar en prepararlo, que el LLM mire la ubicación.
+            transition(conn, job["id"], "new", f"se vuelve a calificar: falta confirmar la ubicación ({rr.reason})"[:300])
             n += 1
     return n
 
