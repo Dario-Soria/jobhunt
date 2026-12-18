@@ -70,6 +70,7 @@ sources:
   remoteok: true
   weworkremotely: true
   getro: true
+  indeed: true                 # vía JobSpy (no oficial, sin login); ver bloque indeed más abajo
   aijobs: false                # aijobs.net hoy redirige a foorilla.com; sin feed utilizable
 
 # Búsquedas para fuentes con buscador
@@ -87,6 +88,16 @@ getro_boards:
   - https://jobs.drivecapital.com
   - https://jobs.underscore.vc
   - https://jobs.techstars.com
+
+# Indeed (vía JobSpy). Una búsqueda por país; cada una se corre con cada término de search_queries.
+indeed:
+  searches:
+    # Argentina entera: los remotos ("Desde casa") siempre; los presenciales/híbridos solo en provincia de
+    # Buenos Aires (B) o CABA (C). Para sumar otro país: {country: mexico, location: Mexico}
+    # (los países LATAM cercanos los termina de decidir Claude, y eso gasta presupuesto).
+    - {country: argentina, location: Argentina, onsite_states: [B, C]}
+  results_per_query: 50
+  # queries: [...]             # opcional: términos propios para Indeed; si no, usa search_queries
 
 yc_roles:
   - sales
