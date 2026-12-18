@@ -100,7 +100,8 @@ def test_end_to_end_run_in_shadow(cfg, conn):
     m = FakeMailer()
     c = load_config(root=cfg.root, overrides={**cfg.raw, "sources": {k: k in ("ashby", "himalayas", "getonbrd") for k in cfg.raw["sources"]},
                                               "search_queries": ["solutions engineer"], "gmail": {"sender": m.sender, "digest_to": m.sender},
-                                              "digest": {"hour": 0}, "limits": {**cfg.raw["limits"], "prepare_per_run": 2}})
+                                              "digest": {"hour": 0}, "limits": {**cfg.raw["limits"], "prepare_per_run": 2,
+                                                                                        "max_post_age_hours": 0}})   # fixtures con fechas viejas
     stats = run(c, llm_client=claude, mailer=m, filler=filler, http=Http(transport=make_transport()))
     assert stats["discovery"]["new"] > 0
     assert stats["qualify"]["scored"] >= 1
