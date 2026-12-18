@@ -142,3 +142,34 @@ def test_company_from_hn_is_proposed(cfg, conn, profile, fake_claude):
     stats = qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=fake_claude))
     assert stats["proposed_companies"] == 1
     assert conn.execute("SELECT status FROM companies WHERE norm_name = 'acme voice'").fetchone()["status"] == "proposed"
+
+
+# Casos reales del 18/12/2026: avisos solo para EE. UU./Canadá que pasaban como "global" sin pasar por el LLM.
+@pytest.mark.parametrize("location,desc,source,expected", [
+    ("Anywhere, US", "", "greenhouse", "ambiguous"),
+    ("Global (USA)", "", "greenhouse", "ambiguous"),
+    ("Anywhere (United States)", "", "ashby", "ambiguous"),
+    ("Americas / EMEA (United States)", "", "ashby", "ambiguous"),
+    ("Remote, AMER", "", "ashby", "ambiguous"),
+    ("Home Based - Americas", "", "greenhouse", "ambiguous"),
+    # Caso Netomi: "Remote" y la palabra "global" en el texto no alcanzan para darlo por elegible.
+    ("Remote", "Netomi is a global leader in agentic AI for customer experience.", "lever", "ambiguous"),
+    # Lo que sí sigue pasando directo.
+    ("Remote, Global", "", "ashby", "eligible"),
+    ("Home based - Worldwide", "", "greenhouse", "eligible"),
+    ("LATAM (Remote), US (Remote)", "", "greenhouse", "eligible"),
+    ("REMOTE (Worldwide: US / Canada / Europe / UK / LATAM)", "", "hn", "eligible"),
+    ("Argentina", "", "ashby", "eligible"),
+])
+def test_geo_us_canada_needs_llm(location, desc, source, expected):
+    from jobhunt.qualify.rules import geo_check
+    assert geo_check(location, True, desc, {}, source)[0] == expected
+
+
+def test_recheck_sends_unconfirmed_qualified_back_to_llm(cfg, conn, profile, fake_claude):
+    jid = _add(conn, source="greenhouse", company="Acme", title="Solutions Engineer", location="Anywhere, US")
+    conn.execute("UPDATE jobs SET state = 'qualified' WHERE id = ?", (jid,))
+    conn.commit()
+    from jobhunt.qualify.pipeline import recheck_qualified
+    assert recheck_qualified(conn) == 1
+    assert conn.execute("SELECT state FROM jobs WHERE id = ?", (jid,)).fetchone()["state"] == "new"

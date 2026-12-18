@@ -15,7 +15,7 @@ from jobhunt.deliver.ats_forms import SUPPORTED_ATS, FormFiller
 from jobhunt.deliver.browser import has_open_tab, reconcile_tabs, record_open_tab
 from jobhunt.deliver.resolve import resolve_to_company_ats
 from jobhunt.deliver.email_send import record_delivery, send_email
-from jobhunt.llm import LLM
+from jobhunt.llm import LLM, BudgetExceeded
 from jobhunt.prepare import writer
 from jobhunt.prepare.judge import generate_with_judge, judge
 from jobhunt.prepare.pipeline import enqueue_manual
@@ -146,7 +146,16 @@ def deliver_prepared(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
     for job in jobs:
         results = []
         if job["state"] == "prepared":
-            results.append(deliver_ats(conn, cfg, profile, llm, job, filler, http=http))
+            if stats.get("budget_hit"):
+                continue
+            try:
+                results.append(deliver_ats(conn, cfg, profile, llm, job, filler, http=http))
+            except BudgetExceeded:
+                # Una pregunta abierta del formulario necesitaba al LLM y se llegó al tope: el aviso queda preparado
+                # (sin email, para no marcarlo enviado a medias) y sale en la próxima corrida. Los de la cola manual
+                # siguen mandando su email, que ya está redactado.
+                stats["budget_hit"] = True
+                continue
         results.append(deliver_email(conn, cfg, job, mailer))
         for r in results:
             if r.startswith("blocked:"):
