@@ -54,7 +54,7 @@ def check(conn: sqlite3.Connection, cfg: Config, job: dict, channel: str, *, sco
     shadow = cfg.shadow(group)
     if cfg.path("stop_file").exists():
         return GateResult(False, shadow, "interruptor de emergencia (STOP) activo", "stop")
-    min_score = int(cfg.get("thresholds.min_score", 75))
+    min_score = int(cfg.get("thresholds.min_score", 70))
     if score is None or score < min_score:
         return GateResult(False, shadow, f"puntaje {score} bajo umbral {min_score}", "score")
     if not judge_ok:

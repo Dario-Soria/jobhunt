@@ -1,19 +1,42 @@
 """Orquesta la calificación: reglas -> LLM (elegibilidad ambigua + puntaje) -> segmento."""
 from __future__ import annotations
 
+import hashlib
+import logging
+import re
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from jobhunt.config import Config
 from jobhunt.db import dumps, loads, now_iso
 from jobhunt.discovery import propose_company
 from jobhunt.llm import LLM, BudgetExceeded, LLMRefusal, LLMUnavailable
 from jobhunt.profile import Profile
+from jobhunt.qualify.fulltext import MAX_FETCH_ATTEMPTS, MIN_DESC, fetch_description, needs_description
 from jobhunt.qualify.rules import apply_rules
 from jobhunt.qualify.scoring import classify_eligibility, score_job
 from jobhunt.qualify.segments import assign_segment
 from jobhunt.state import transition
 
+log = logging.getLogger(__name__)
+
 PROPOSABLE_SOURCES = {"hn", "yc", "getro"}
+DEFAULT_MIN_SCORE = 70
+RECONSIDER_DAYS = 14   # solo se revisan descartados que alguna fuente mostró en estas dos semanas (siguen abiertos)
+# Descartes que hicieron las reglas solas (sin LLM): si las reglas cambian, se vuelven a mirar.
+_RULE_REASON = re.compile(r"^(rol|seniority)$|^no elegible: ubicación \((?!LLM:)")
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def profile_hash(profile: Profile) -> str:
+    return _hash(profile.facts_text())
+
+
+def desc_hash(description: str | None) -> str:
+    return _hash(re.sub(r"\s+", " ", description or "").strip().lower())
 
 
 def _company_segment(conn: sqlite3.Connection, company_norm: str):
@@ -43,11 +66,82 @@ def recheck_qualified(conn: sqlite3.Connection) -> int:
     return n
 
 
-def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None) -> dict:
+def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: int) -> dict:
+    """Vuelve a mirar los descartados que siguen publicados, sin gastar LLM en esta etapa:
+    - puntuados con nota que hoy alcanza el umbral (el umbral bajó) -> calificados;
+    - puntuados con otro perfil u otra versión del aviso -> 'new', para puntuarlos de nuevo;
+    - descartados por las reglas solas que con las reglas de hoy pasan -> 'new'."""
+    out = {"threshold": 0, "rescore_profile": 0, "rescore_description": 0, "rules": 0}
+    since = (datetime.now(timezone.utc) - timedelta(days=RECONSIDER_DAYS)).isoformat()
+    current = profile_hash(profile)
+    rows = conn.execute(
+        """SELECT j.*, s.score, s.profile_hash, s.desc_hash FROM jobs j LEFT JOIN scores s ON s.job_id = j.id
+           WHERE j.state = 'discarded' AND j.last_seen >= ?""", (since,)).fetchall()
+    for r in rows:
+        reason = r["state_reason"] or ""
+        if reason.startswith("puntaje ") and r["score"] is not None:
+            if r["profile_hash"] and r["profile_hash"] != current:
+                transition(conn, r["id"], "new", "se vuelve a puntuar: cambió el perfil")
+                out["rescore_profile"] += 1
+            elif r["desc_hash"] and r["desc_hash"] != desc_hash(r["description"]):
+                transition(conn, r["id"], "new", "se vuelve a puntuar: cambió el aviso")
+                out["rescore_description"] += 1
+            elif r["score"] >= min_score:
+                extra = loads(r["extra"], {})
+                rr = apply_rules(r["title"], r["location"] or "", None if r["remote"] is None else bool(r["remote"]),
+                                 r["description"] or "", extra, r["primary_source"] or "")
+                if rr.decision == "discard":
+                    continue   # con las reglas de hoy no corresponde (p. ej. la ubicación)
+                if needs_description(dict(r), extra) or (rr.decision == "ambiguous" and "eligibility_llm" not in extra):
+                    # Se puntuó sin el texto completo o sin confirmar la ubicación: se hace bien antes de preparar.
+                    transition(conn, r["id"], "new", "se vuelve a calificar: alcanza el umbral, falta confirmar texto o ubicación")
+                    out["rescore_description"] += 1
+                    continue
+                transition(conn, r["id"], "qualified", f"puntaje {r['score']} (alcanza el umbral actual de {min_score})")
+                out["threshold"] += 1
+        elif _RULE_REASON.search(reason):
+            rr = apply_rules(r["title"], r["location"] or "", None if r["remote"] is None else bool(r["remote"]),
+                             r["description"] or "", loads(r["extra"], {}), r["primary_source"] or "")
+            if rr.decision != "discard":
+                transition(conn, r["id"], "new", f"se vuelve a calificar: con las reglas de hoy no se descarta ({reason[:80]})")
+                out["rules"] += 1
+    return out
+
+
+def _ensure_description(conn: sqlite3.Connection, http, job: dict, extra: dict) -> str:
+    """'ok' si hay texto para puntuar; 'retry' si hay que volver a intentar en otra corrida; 'give_up' si no hay caso."""
+    if not needs_description(job, extra):
+        return "ok"
+    if http is None:      # sin cliente HTTP (pruebas, etapa suelta) se puntúa con lo que hay
+        return "ok"
+    text = ""
+    try:
+        text = fetch_description(http, job.get("url") or job.get("apply_url") or "")
+    except Exception as e:  # red, 403, 404: se reintenta en la próxima corrida
+        log.info("no pude leer el aviso %s (%s): %s", job["id"], job.get("url"), e)
+    if len(text.strip()) >= MIN_DESC:
+        job["description"] = text.strip()
+        extra["full_description"] = True
+        extra.pop("description_attempts", None)
+        conn.execute("UPDATE jobs SET description = ?, extra = ? WHERE id = ?", (job["description"], dumps(extra), job["id"]))
+        conn.commit()
+        return "ok"
+    if job.get("primary_source") == "yc" and len((job.get("description") or "").strip()) >= 120:
+        return "ok"   # YC: si la página no responde, alcanza con el resumen del listado (trae ubicación, visa, experiencia)
+    extra["description_attempts"] = int(extra.get("description_attempts", 0)) + 1
+    conn.execute("UPDATE jobs SET extra = ? WHERE id = ?", (dumps(extra), job["id"]))
+    conn.commit()
+    return "give_up" if extra["description_attempts"] >= MAX_FETCH_ATTEMPTS else "retry"
+
+
+def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None, http=None) -> dict:
     stats = {"rules_discarded": 0, "pending_llm": 0, "scored": 0, "qualified": 0, "below_threshold": 0,
-             "proposed_companies": 0, "llm_errors": 0, "discard_reasons": {}}
+             "proposed_companies": 0, "llm_errors": 0, "no_description": 0, "discard_reasons": {}}
     stats["rechecked_discarded"] = recheck_qualified(conn)
-    min_score = int(cfg.get("thresholds.min_score", 75))
+    min_score = int(cfg.get("thresholds.min_score", DEFAULT_MIN_SCORE))
+    stats["reconsidered"] = reconsider_discarded(conn, profile, min_score)
+    stats["qualified"] += stats["reconsidered"]["threshold"]
+    p_hash = profile_hash(profile)
     llm_ok = llm is not None and llm.available()
     budget_hit = False
 
@@ -64,6 +158,26 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
             continue
         _add_flags(conn, job["id"], rr.flags)
         conn.commit()
+
+        got = _ensure_description(conn, http, job, extra)
+        if got == "give_up":
+            transition(conn, job["id"], "discarded", "sin descripción: no pude leer el aviso completo")
+            stats["no_description"] += 1
+            continue
+        if got == "retry":
+            stats["no_description"] += 1
+            reason = "sin descripción: se reintenta en la próxima corrida"
+            if job["state_reason"] != reason:
+                conn.execute("UPDATE jobs SET state_reason = ? WHERE id = ?", (reason, job["id"]))
+                conn.commit()
+            continue
+        if extra.get("full_description"):
+            # Con el texto completo las reglas pueden ver cosas nuevas (p. ej. "solo EE. UU.").
+            rr = apply_rules(job["title"], job["location"] or "", remote, job["description"] or "", extra, job["primary_source"] or "")
+            if rr.decision == "discard":
+                transition(conn, job["id"], "discarded", rr.reason)
+                stats["rules_discarded"] += 1
+                continue
 
         if not llm_ok or budget_hit:
             stats["pending_llm"] += 1
@@ -93,8 +207,10 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
             continue
 
         conn.execute(
-            "INSERT OR REPLACE INTO scores(job_id, score, justification, matches, gaps, model, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (job["id"], sc["score"], sc["justification"], dumps(sc["matches"]), dumps(sc["gaps"]), llm.small, now_iso()),
+            """INSERT OR REPLACE INTO scores(job_id, score, justification, matches, gaps, model, at, profile_hash, desc_hash)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (job["id"], sc["score"], sc["justification"], dumps(sc["matches"]), dumps(sc["gaps"]), llm.small, now_iso(),
+             p_hash, desc_hash(job["description"])),
         )
         stats["scored"] += 1
         comp_seg, comp_status = _company_segment(conn, job["company_norm"])

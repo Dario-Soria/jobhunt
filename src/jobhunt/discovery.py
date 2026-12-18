@@ -163,6 +163,10 @@ def upsert_job(conn: sqlite3.Connection, j: RawJob, run_id: int) -> tuple[int, b
                     extra.pop(k, None)
         elif not job["description"] and j.description:
             updates["description"] = j.description
+        elif (j.description and j.source == job["primary_source"] and j.description != job["description"]
+              and not extra.get("full_description")):
+            # El aviso cambió en su fuente: si estaba descartado por puntaje, se vuelve a puntuar (hash en scores).
+            updates["description"] = j.description
         for k, v in j.extra.items():
             if k == "emails":
                 extra["emails"] = sorted(set(extra.get("emails", [])) | set(v or []))

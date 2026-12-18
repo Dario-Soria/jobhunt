@@ -78,7 +78,7 @@ class RuleResult:
     decision: str                       # discard | pass | ambiguous
     reason: str = ""
     eligibility: str = ""               # eligible | not_eligible | ambiguous
-    role_kind: str = ""                 # target | adjacent
+    role_kind: str = ""                 # target | adjacent | other
     flags: list[str] = field(default_factory=list)
 
 
@@ -92,7 +92,9 @@ def role_check(title: str) -> tuple[Optional[str], str]:
         return "target", ""
     if ADJACENT_ROLE.search(t):
         return "adjacent", ""
-    return None, "rol"
+    # Un título que no está en las listas no se descarta: si la ubicación sirve, decide la nota (los títulos
+    # cambian mucho de empresa a empresa: "AI Enablement Lead", "GTM AI Systems", "Customer Architect").
+    return "other", ""
 
 
 def _list_has_argentina(values) -> bool:
@@ -124,6 +126,11 @@ def geo_check(location: str, remote: Optional[bool], description: str, extra: di
         return "not_eligible", "restringido a otro país"
     if US_LOCATION_LINE.search(desc) and not LATAM_MENTION.search(loc + " " + desc):
         return "not_eligible", "restringido a Estados Unidos (según la descripción)"
+    if source == "weworkremotely" and re.fullmatch(r"\s*anywhere in the world\s*", loc, re.I):
+        # WWR pone "Anywhere in the World" por defecto, también en avisos que son solo para EE. UU. o Europa.
+        if LATAM_MENTION.search(desc):
+            return "eligible", "la descripción menciona Argentina/LATAM"
+        return "ambiguous", "WWR dice 'Anywhere in the World' (no es confiable)"
     if POSITIVE_GEO.search(loc + " " + header):
         return "eligible", "ubicación abierta a LATAM/global"
     places = location_places(loc)
@@ -181,7 +188,7 @@ def apply_rules(title: str, location: str, remote: Optional[bool], description: 
             kind = "target"
         else:
             return RuleResult(decision="discard", reason=why)
-    flags = ["rol adyacente"] if kind == "adjacent" else []
+    flags = {"adjacent": ["rol adyacente"], "other": ["título fuera de la lista"]}.get(kind, [])
     if requires_degree(description):
         flags.append("requiere título")
     geo, geo_reason = geo_check(location, remote, description, extra, source)

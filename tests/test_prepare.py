@@ -91,3 +91,19 @@ def test_prepare_produces_all_materials(cfg, conn, profile, http, tmp_path):
     answers = json.loads(kinds["answers"]["content"])
     assert answers and all(a["answer"] for a in answers)
     assert kinds["linkedin_referral"]["target"] == "Ana Pérez"
+
+
+def test_company_in_cooldown_is_not_prepared(cfg, conn, profile, http):
+    """Caso Niuro/Nortal (18/12/2026): con envío reciente a la empresa, no se gasta en preparar otro aviso suyo."""
+    from jobhunt.db import now_iso
+    from jobhunt.prepare.pipeline import prepare_qualified
+
+    job = _qualified_job(conn)
+    other = upsert_job(conn, RawJob(source="ashby", source_id="2", company="Vapi", title="AI Engineer", location="Remote",
+                                    remote=True, description="x"), start_run(conn))[0]
+    conn.execute("INSERT INTO deliveries(job_id, company_norm, channel, status, at) VALUES (?, ?, 'ats', 'sent', ?)",
+                 (other, job["company_norm"], now_iso()))
+    claude = FakeClaude(default_responder)
+    stats = prepare_qualified(conn, cfg, profile, LLM(cfg, conn, client=claude), http)
+    assert stats["waiting_cooldown"] == 1 and stats["prepared"] == 0 and claude.calls == []
+    assert conn.execute("SELECT state FROM jobs WHERE id = ?", (job["id"],)).fetchone()["state"] == "qualified"
