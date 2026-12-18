@@ -14,8 +14,11 @@ from jobhunt.run import run
 from tests.conftest import FakeClaude, FakeMailer, default_responder
 
 
-def _cfg_with_mail(cfg, m):
-    return load_config(root=cfg.root, overrides={**cfg.raw, "gmail": {"sender": m.sender, "digest_to": m.sender}})
+def _cfg_with_mail(cfg, m, runs=None):
+    over = {**cfg.raw, "gmail": {"sender": m.sender, "digest_to": m.sender}}
+    if runs:
+        over["report"] = {**(cfg.raw.get("report") or {}), "expected_runs": runs}
+    return load_config(root=cfg.root, overrides=over)
 
 
 def _run_at(conn, local: datetime, stats: dict | None, finished: bool = True) -> None:
@@ -28,11 +31,11 @@ def _run_at(conn, local: datetime, stats: dict | None, finished: bool = True) ->
 def test_report_flags_failed_and_missing_runs(cfg, conn):
     now = datetime.now().astimezone().replace(hour=13, minute=0, second=0, microsecond=0)
     day = now.replace(hour=0)
-    # 08:00 no corrió (PC apagada); la de las 12:00 corrió con errores.
+    # Con dos corridas esperadas: 08:00 no corrió (PC apagada); la de las 12:00 corrió con errores.
     _run_at(conn, day.replace(hour=12, minute=3), {"discovery": {"new": 100, "seen": 6800}, "qualify": {"scored": 2},
                                                    "errors": [{"stage": "preparación", "error": "Executable doesn't exist"}]})
     m = FakeMailer()
-    res = report.send_report(conn, _cfg_with_mail(cfg, m), m, now=now)
+    res = report.send_report(conn, _cfg_with_mail(cfg, m, ["08:00", "12:00"]), m, now=now)
     assert res["sent"] and m.sent[0]["to"] == m.sender
     body = m.sent[0]["body"]
     assert "Hubo corridas que no se hicieron" in body
@@ -43,8 +46,7 @@ def test_report_flags_failed_and_missing_runs(cfg, conn):
 
 def test_report_all_ok_and_window_advances(cfg, conn):
     now = datetime.now().astimezone().replace(hour=13, minute=0, second=0, microsecond=0)
-    for h in (8, 12):
-        _run_at(conn, now.replace(hour=h, minute=2), {"discovery": {"new": 5, "seen": 10}})
+    _run_at(conn, now.replace(hour=9, minute=2), {"discovery": {"new": 5, "seen": 10}})   # única corrida: 09:00
     m = FakeMailer()
     c = _cfg_with_mail(cfg, m)
     assert report.send_report(conn, c, m, now=now)["sent"]
@@ -55,13 +57,13 @@ def test_report_all_ok_and_window_advances(cfg, conn):
 
 def test_sample_report_does_not_move_the_window(cfg, conn):
     now = datetime.now().astimezone().replace(hour=12, minute=30, second=0, microsecond=0)
-    _run_at(conn, now.replace(hour=8, minute=2), {"discovery": {"new": 5, "seen": 10}})
+    _run_at(conn, now.replace(hour=9, minute=2), {"discovery": {"new": 5, "seen": 10}})
     m = FakeMailer()
     res = report.send_report(conn, _cfg_with_mail(cfg, m), m, now=now, sample=True)
     assert res["sent"] and m.sent[0]["subject"].startswith("[jobhunt] [ejemplo] ")
     assert conn.execute("SELECT value FROM meta WHERE key = 'last_report_at'").fetchone() is None
     html = (cfg.data_dir / "reports").glob("*.html").__next__().read_text(encoding="utf-8")
-    assert "Te toca a vos" in html and "08:00" in html and "{{" not in html
+    assert "Te toca a vos" in html and "09:00" in html and "{{" not in html
 
 
 def test_report_without_mailer_does_not_raise(cfg, conn, monkeypatch):

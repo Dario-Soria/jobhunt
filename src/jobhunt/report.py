@@ -24,7 +24,7 @@ from jobhunt.gmail import build_message
 log = logging.getLogger("jobhunt")
 TEMPLATES = Path(__file__).parent / "templates"
 SMTP_KEYRING_SERVICE = "jobhunt-smtp"
-DEFAULT_RUN_TIMES = ["08:00", "12:00"]
+DEFAULT_RUN_TIMES = ["09:00"]
 MAX_WINDOW_DAYS = 7
 
 

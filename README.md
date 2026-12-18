@@ -1,7 +1,7 @@
 # jobhunt — agente local de búsqueda de trabajo
 
-Corre en tu PC (Windows) una o dos veces por día y hace esto:
-1. Recolecta avisos de fuentes gratuitas.
+Corre en tu PC (Windows) una vez por día, a las 09:00, y hace esto:
+1. Recolecta avisos de fuentes gratuitas (solo califica los publicados en las últimas 24 hs).
 2. Filtra los que sirven para alguien remoto desde Buenos Aires.
 3. Los puntúa contra tu perfil.
 4. Prepara CV adaptado, respuestas, email y mensajes de LinkedIn.
@@ -69,7 +69,7 @@ Sin Gmail, el digest queda en `data/digests/` y los emails van a la cola manual.
 
 ### 5. Resumen diario por mail
 
-Todos los días a las 13:00 te llega un mail con cada corrida del día, la de las 08:00 y la de las 12:00 (bien, con errores, falló o no corrió), lo que hizo el agente y lo que quedó pendiente. Si una corrida falla, además llega un aviso en el momento (uno por día).
+Todos los días a las 13:00 te llega un mail con cada corrida del día, la de las 09:00 (bien, con errores, falló o no corrió), lo que hizo el agente y lo que quedó pendiente. Si una corrida falla, además llega un aviso en el momento (uno por día).
 
 1. Poné tu Gmail en `gmail.sender` de `config.yaml`.
 2. Creá una contraseña de aplicación en https://myaccount.google.com/apppasswords (requiere verificación en 2 pasos).
@@ -87,7 +87,7 @@ Para verlo sin mandarlo: `jobhunt report --no-send` (queda en `data/reports`). S
 .\.venv\Scripts\python -m jobhunt schedule
 ```
 
-Registra la tarea "jobhunt" a las 08:00 y 12:00 y la tarea "jobhunt-report" (resumen diario) a las 13:00, con "ejecutar en cuanto sea posible". Después del resumen no corre nada más hasta el día siguiente: si la PC estaba apagada y una corrida programada arranca pasadas las 13:00, se omite. Para quitarlas: `jobhunt schedule --remove`.
+Registra la tarea "jobhunt" a las 09:00 (una corrida por día) y la tarea "jobhunt-report" (resumen diario) a las 13:00, con "ejecutar en cuanto sea posible". Después del resumen no corre nada más hasta el día siguiente: si la PC estaba apagada y una corrida programada arranca pasadas las 13:00, se omite. Para quitarlas: `jobhunt schedule --remove`.
 
 Los navegadores de Playwright se instalan dentro del proyecto, porque la tarea programada no siempre ve los de `%LOCALAPPDATA%`:
 

@@ -394,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("import-connections", help="importa data/Connections.csv").set_defaults(fn=cmd_import_connections)
     sub.add_parser("stop", help="interruptor de emergencia: frena todo envío").set_defaults(fn=cmd_stop)
     sub.add_parser("resume", help="desactiva el interruptor de emergencia").set_defaults(fn=cmd_resume)
-    s = sub.add_parser("schedule", help="registra las tareas programadas de Windows (corridas 08:00 y 12:00; resumen 13:00)")
+    s = sub.add_parser("schedule", help="registra las tareas programadas de Windows (corrida 09:00; resumen 13:00)")
     s.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_schedule)
     return p

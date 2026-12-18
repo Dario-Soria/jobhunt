@@ -173,3 +173,28 @@ def test_recheck_sends_unconfirmed_qualified_back_to_llm(cfg, conn, profile, fak
     from jobhunt.qualify.pipeline import recheck_qualified
     assert recheck_qualified(conn) == 1
     assert conn.execute("SELECT state FROM jobs WHERE id = ?", (jid,)).fetchone()["state"] == "new"
+
+
+def test_old_posts_are_discarded_without_llm(cfg, conn, profile, fake_claude):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    old = _add(conn, sid="old", posted_at=(now - timedelta(hours=30)).isoformat())
+    fresh = _add(conn, sid="fresh", company="Retell", url="u-fresh", posted_at=(now - timedelta(hours=3)).isoformat())
+    stats = qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=fake_claude))
+    assert stats["too_old"] == 1 and stats["scored"] == 1
+    states = {r["id"]: (r["state"], r["state_reason"]) for r in conn.execute("SELECT id, state, state_reason FROM jobs")}
+    assert states[old][0] == "discarded" and "más de 24 hs" in states[old][1]
+    assert states[fresh][0] == "qualified"
+    assert conn.execute("SELECT COUNT(*) FROM llm_costs").fetchone()[0] == 1   # solo se puntuó el reciente
+
+
+def test_post_age_falls_back_to_first_seen_and_handles_formats():
+    from datetime import datetime, timezone
+    from jobhunt.qualify.pipeline import is_too_old, post_age_hours
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    assert round(post_age_hours({"posted_at": "2026-12-19T09:00:00.000Z"}, now)) == 3
+    assert round(post_age_hours({"posted_at": "2026-12-18T20:00:00-05:00"}, now)) == 11
+    assert round(post_age_hours({"posted_at": "", "first_seen": "2026-12-18T10:00:00+00:00"}, now)) == 26   # YC sin fecha
+    assert not is_too_old({"posted_at": "2026-12-18"}, 24, now)   # solo fecha: cuenta desde el final del día
+    assert is_too_old({"posted_at": "2026-12-17"}, 24, now)
+    assert not is_too_old({"posted_at": "2020-01-01T00:00:00+00:00"}, 0, now)   # 0 = sin límite

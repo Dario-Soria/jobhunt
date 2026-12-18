@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 PROPOSABLE_SOURCES = {"hn", "yc", "getro"}
 DEFAULT_MIN_SCORE = 70
 RECONSIDER_DAYS = 14   # solo se revisan descartados que alguna fuente mostró en estas dos semanas (siguen abiertos)
+DEFAULT_MAX_AGE_HOURS = 24   # solo se califican avisos publicados en las últimas N horas (0 = sin límite)
 # Descartes que hicieron las reglas solas (sin LLM): si las reglas cambian, se vuelven a mirar.
 _RULE_REASON = re.compile(r"^(rol|seniority)$|^no elegible: ubicación \((?!LLM:)")
 
@@ -37,6 +38,32 @@ def profile_hash(profile: Profile) -> str:
 
 def desc_hash(description: str | None) -> str:
     return _hash(re.sub(r"\s+", " ", description or "").strip().lower())
+
+
+def post_age_hours(job: dict, now: datetime | None = None) -> float | None:
+    """Horas desde que se publicó el aviso. Sin fecha de la fuente (p. ej. YC), desde que lo vimos por primera vez."""
+    now = now or datetime.now(timezone.utc)
+    for key in ("posted_at", "first_seen"):
+        value = str(job.get(key) or "").strip()
+        if not value:
+            continue
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if len(value) == 10:          # solo fecha: se cuenta desde el final de ese día
+            dt = dt + timedelta(days=1)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (now - dt).total_seconds() / 3600
+    return None
+
+
+def is_too_old(job: dict, max_age_hours: float, now: datetime | None = None) -> bool:
+    if not max_age_hours:
+        return False
+    age = post_age_hours(job, now)
+    return age is not None and age > max_age_hours
 
 
 def _company_segment(conn: sqlite3.Connection, company_norm: str):
@@ -71,7 +98,7 @@ def recheck_qualified(conn: sqlite3.Connection) -> int:
     return n
 
 
-def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: int) -> dict:
+def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: int, max_age_hours: float = 0) -> dict:
     """Vuelve a mirar los descartados que siguen publicados, sin gastar LLM en esta etapa:
     - puntuados con nota que hoy alcanza el umbral (el umbral bajó) -> calificados;
     - puntuados con otro perfil u otra versión del aviso -> 'new', para puntuarlos de nuevo;
@@ -83,6 +110,8 @@ def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: 
         """SELECT j.*, s.score, s.profile_hash, s.desc_hash FROM jobs j LEFT JOIN scores s ON s.job_id = j.id
            WHERE j.state = 'discarded' AND j.last_seen >= ?""", (since,)).fetchall()
     for r in rows:
+        if is_too_old(dict(r), max_age_hours):
+            continue   # fuera de la ventana de avisos recientes: no se vuelve a mirar
         reason = r["state_reason"] or ""
         if reason.startswith("puntaje ") and r["score"] is not None:
             if r["profile_hash"] and r["profile_hash"] != current:
@@ -144,7 +173,9 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
              "proposed_companies": 0, "llm_errors": 0, "no_description": 0, "discard_reasons": {}}
     stats["rechecked_discarded"] = recheck_qualified(conn)
     min_score = int(cfg.get("thresholds.min_score", DEFAULT_MIN_SCORE))
-    stats["reconsidered"] = reconsider_discarded(conn, profile, min_score)
+    max_age = float(cfg.get("limits.max_post_age_hours", DEFAULT_MAX_AGE_HOURS) or 0)
+    stats["too_old"] = 0
+    stats["reconsidered"] = reconsider_discarded(conn, profile, min_score, max_age)
     stats["qualified"] += stats["reconsidered"]["threshold"]
     p_hash = profile_hash(profile)
     llm_ok = llm is not None and llm.available()
@@ -152,6 +183,13 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
 
     jobs = [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE state = 'new' ORDER BY id")]
     for job in jobs:
+        if is_too_old(job, max_age):
+            # Se descarta antes de las reglas y del LLM: no se gasta nada en avisos viejos.
+            transition(conn, job["id"], "discarded", f"aviso publicado hace más de {max_age:g} hs")
+            stats["too_old"] += 1
+            key = f"más de {max_age:g} hs"
+            stats["discard_reasons"][key] = stats["discard_reasons"].get(key, 0) + 1
+            continue
         extra = loads(job["extra"], {})
         remote = None if job["remote"] is None else bool(job["remote"])
         rr = apply_rules(job["title"], job["location"] or "", remote, job["description"] or "", extra, job["primary_source"] or "")
