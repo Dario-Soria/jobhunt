@@ -96,7 +96,7 @@ def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = T
         if "qualify" in stages:
             from jobhunt.qualify.pipeline import qualify_new_jobs
 
-            res = stage("calificación", lambda: qualify_new_jobs(conn, cfg, profile, llm))
+            res = stage("calificación", lambda: qualify_new_jobs(conn, cfg, profile, llm, http))
             if res is not None:
                 stats["qualify"] = res
                 log.info("calificación: %s", {k: v for k, v in res.items() if k != "discard_reasons"})

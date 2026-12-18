@@ -165,9 +165,17 @@ def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LL
 
 
 def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: Optional[LLM], http: Http) -> dict:
-    stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0}
+    from jobhunt.deliver.gate import recent_company_contact
+
+    stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0, "waiting_cooldown": 0}
     jobs = [dict(r) for r in conn.execute(
         "SELECT j.*, s.score FROM jobs j JOIN scores s ON s.job_id = j.id WHERE j.state = 'qualified'")]
+    # Si a la empresa ya se le escribió hace poco, el envío no va a salir: no se gasta en preparar. El aviso queda
+    # calificado y se prepara cuando termine la espera (si sigue publicado).
+    days = int(cfg.get("limits.company_cooldown_days", 30))
+    waiting = [j for j in jobs if recent_company_contact(conn, j["company_norm"], j["id"], days)]
+    stats["waiting_cooldown"] = len(waiting)
+    jobs = [j for j in jobs if j not in waiting]
     if not jobs:
         return stats
     if llm is None or not llm.available():

@@ -78,7 +78,9 @@ CREATE TABLE IF NOT EXISTS scores (
   matches TEXT,
   gaps TEXT,
   model TEXT,
-  at TEXT NOT NULL
+  at TEXT NOT NULL,
+  profile_hash TEXT,               -- perfil con el que se puntuó: si cambia, se vuelve a puntuar
+  desc_hash TEXT                   -- descripción con la que se puntuó: si cambia el aviso, también
 );
 
 CREATE TABLE IF NOT EXISTS contacts (
@@ -194,6 +196,10 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 def migrate(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(scores)")}
+    for col in ("profile_hash", "desc_hash"):
+        if col not in cols:   # bases creadas antes de que existieran estas columnas
+            conn.execute(f"ALTER TABLE scores ADD COLUMN {col} TEXT")
     conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
     conn.commit()
 

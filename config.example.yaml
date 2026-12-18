@@ -9,7 +9,7 @@ shadow_mode:
   ats: true
 
 thresholds:
-  min_score: 75                # puntaje mínimo para preparar y enviar
+  min_score: 70                # puntaje mínimo para preparar y enviar
 
 limits:
   applications_per_day: 10
