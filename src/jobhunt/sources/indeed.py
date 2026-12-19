@@ -127,7 +127,7 @@ class IndeedSource(Source):
         results = int(ctx.cfg.get("indeed.results_per_query", DEFAULT_RESULTS) or DEFAULT_RESULTS)
         # Indeed filtra por antigüedad del lado del servidor: se pide un poco más que el corte de qualify, que es
         # el que decide con la hora exacta.
-        max_age = float(ctx.cfg.get("limits.max_post_age_hours", 24) or 0)
+        max_age = float(ctx.cfg.get("limits.max_post_age_hours", 36) or 0)
         hours_old = int(max_age + 12) if max_age else None
         return searches, queries, results, hours_old
 

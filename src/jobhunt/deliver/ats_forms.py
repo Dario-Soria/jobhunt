@@ -247,6 +247,9 @@ def plan_fields(
             value = value.split("|")[0].strip()  # campo de texto: la primera alternativa
         if f.type in ("checkbox", "checkbox_group"):
             value = None  # casillas: suelen ser consentimientos -> solo se marcan con una respuesta aprendida
+        if f.type == "number" and value is not None and not re.fullmatch(r"\s*-?\d+([.,]\d+)?\s*", value):
+            # P. ej. "Start date year" (educación) toma la respuesta de disponibilidad "Immediately": no es un número.
+            value = None
         if value is None:
             if f.required:
                 plan.reasons.append(f"no puedo responder: {label}")
@@ -389,7 +392,13 @@ def apply_plan(page, plan: Plan) -> dict[str, str]:
                 continue
             value = chosen
         else:
-            loc.fill(value)
+            try:
+                loc.fill(value)
+            except Exception as e:  # un campo que no acepta el valor no frena el formulario: queda para el candidato
+                if f.required:
+                    plan.reasons.append(f"no pude completar '{f.clean_label}': {str(e).splitlines()[0][:120]}")
+                    plan.missing.append(f)
+                continue
         filled[f.clean_label] = value
     return filled
 

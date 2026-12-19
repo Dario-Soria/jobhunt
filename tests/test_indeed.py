@@ -81,7 +81,7 @@ def test_indeed_parses_real_response(cfg, http, indeed_api):
     assert calls[0]["url"] == "https://apis.indeed.com/graphql"
     assert calls[0]["headers"].get("indeed-co") == "AR"
     assert 'what: "sales engineer"' in calls[0]["query"] and '"Argentina"' in calls[0]["query"]
-    assert 'dateOnIndeed", start: "36h"' in calls[0]["query"]      # 24 hs del corte + 12 de margen
+    assert 'dateOnIndeed", start: "48h"' in calls[0]["query"]      # 36 hs del corte + 12 de margen
     for j in jobs:
         assert j.source == "indeed" and j.source_id.startswith("in-")
         assert j.company and j.title and j.description

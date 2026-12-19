@@ -22,11 +22,7 @@ from jobhunt.state import transition
 
 log = logging.getLogger("jobhunt")
 MAX_PREPARE_ATTEMPTS = 3  # después de tantos errores seguidos, el aviso pasa a la cola manual
-
-GENERIC_QUESTIONS = [
-    "Why are you interested in this role at {company}?",
-    "Tell us about a relevant project or accomplishment.",
-]
+DEFAULT_MAX_PREPARE_AGE_DAYS = 14  # no se gasta en preparar avisos publicados hace más que esto (0 = sin límite)
 
 
 def save_material(conn, job_id: int, kind: str, content: str, verdict: Optional[Verdict], attempts: int,
@@ -115,20 +111,22 @@ def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LL
         enqueue_manual(conn, job["id"], "ats", "CV rechazado por el juez", job.get("apply_url") or job.get("url"), cv_v.notes)
         return "manual"
 
-    # 3) Respuestas: preguntas reales del ATS (Greenhouse) o genéricas reutilizables.
+    # 3) Respuestas: solo a las preguntas abiertas reales del formulario (Greenhouse publica las suyas). Sin
+    # preguntas conocidas no se escribe nada acá: unas genéricas casi nunca coinciden con el formulario, y las
+    # preguntas reales de Lever/Ashby se responden al llenarlo (deliver.answer_open).
     try:
         questions = open_text_questions(profile, greenhouse_questions(http, job))
     except Exception:
         questions = []
-    questions = questions or [q.format(company=job["company"]) for q in GENERIC_QUESTIONS]
+    if questions:
+        def gen_answers(feedback: str) -> str:
+            return json.dumps(writer.write_answers(llm, profile, job, questions, feedback)["answers"], ensure_ascii=False)
 
-    def gen_answers(feedback: str) -> str:
-        return json.dumps(writer.write_answers(llm, profile, job, questions, feedback)["answers"], ensure_ascii=False)
-
-    ans_text, ans_v, ans_attempts = generate_with_judge(gen_answers, review("answers"), "answers")
-    save_material(conn, job["id"], "answers", ans_text, ans_v, ans_attempts)
-    if not ans_v.approved:
-        enqueue_manual(conn, job["id"], "ats", "respuestas rechazadas por el juez", job.get("apply_url") or job.get("url"), ans_v.notes)
+        ans_text, ans_v, ans_attempts = generate_with_judge(gen_answers, review("answers"), "answers")
+        save_material(conn, job["id"], "answers", ans_text, ans_v, ans_attempts)
+        if not ans_v.approved:
+            enqueue_manual(conn, job["id"], "ats", "respuestas rechazadas por el juez", job.get("apply_url") or job.get("url"),
+                           ans_v.notes)
 
     # 4) Email a quien contrata (si hay contacto con email).
     contact = best_email_contact(conn, job["id"])
@@ -164,12 +162,45 @@ def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LL
     return "prepared"
 
 
+def resolve_before_preparing(conn: sqlite3.Connection, http: Optional[Http], job: dict) -> str:
+    """Aviso de agregador: busca el mismo aviso en el portal ATS de la empresa ANTES de gastar en prepararlo.
+    Así las preguntas reales de Greenhouse se responden bien y un puesto que en el portal real es de otro país
+    ("Anywhere" en el agregador, "Sweden (Remote)" en Greenhouse) se descarta sin gastar. Devuelve el motivo para
+    descartarlo, o ""."""
+    from jobhunt.deliver.ats_forms import SUPPORTED_ATS
+    from jobhunt.deliver.resolve import resolve_to_company_ats, resolved_location_problem
+
+    if http is None or (job.get("ats") or "") in SUPPORTED_ATS:
+        return ""
+    try:
+        res = resolve_to_company_ats(conn, http, job)
+    except Exception as e:  # red: se prepara igual y el envío vuelve a intentar
+        log.info("no pude buscar el portal de %s: %s", job["company"], e)
+        return ""
+    if res.status == "resolved":
+        job.update(dict(conn.execute("SELECT ats, apply_url, extra FROM jobs WHERE id = ?", (job["id"],)).fetchone()))
+    return resolved_location_problem(res)
+
+
 def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: Optional[LLM], http: Http) -> dict:
     from jobhunt.deliver.gate import recent_company_contact
+    from jobhunt.qualify.pipeline import is_too_old
 
-    stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0, "waiting_cooldown": 0}
+    stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0, "waiting_cooldown": 0, "too_old": 0,
+             "discarded_location": 0}
     jobs = [dict(r) for r in conn.execute(
         "SELECT j.*, s.score FROM jobs j JOIN scores s ON s.job_id = j.id WHERE j.state = 'qualified'")]
+    # Preparar cuesta ~USD 0.30 por aviso: no se gasta en avisos viejos (pueden haber quedado calificados de antes,
+    # o esperando que pase el plazo entre contactos con la misma empresa).
+    max_days = float(cfg.get("limits.max_prepare_age_days", DEFAULT_MAX_PREPARE_AGE_DAYS) or 0)
+    fresh = []
+    for j in jobs:
+        if is_too_old(j, max_days * 24):
+            transition(conn, j["id"], "discarded", f"aviso publicado hace más de {max_days:g} días: no se prepara")
+            stats["too_old"] += 1
+        else:
+            fresh.append(j)
+    jobs = fresh
     # Si a la empresa ya se le escribió hace poco, el envío no va a salir: no se gasta en preparar. El aviso queda
     # calificado y se prepara cuando termine la espera (si sigue publicado).
     days = int(cfg.get("limits.company_cooldown_days", 30))
@@ -190,6 +221,11 @@ def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, l
         if llm.budget_left() < reserve:
             stats["budget_reserved"] = True
             break
+        problem = resolve_before_preparing(conn, http, job)
+        if problem:
+            transition(conn, job["id"], "discarded", problem[:300])
+            stats["discarded_location"] += 1
+            continue
         try:
             new_state = prepare_job(conn, cfg, profile, llm, http, job)
         except BudgetExceeded:

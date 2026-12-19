@@ -45,6 +45,29 @@ _NON_PLACE = re.compile(
 )
 
 
+# Un país o ciudad fuera de LATAM en el TÍTULO ("Solutions Architect - Sweden", "Technical CX, Japan",
+# "Principal Engineer | Sweden | Remote"): el puesto es para ese lugar aunque el portal diga "Anywhere".
+TITLE_PLACE = re.compile(
+    r"\b(united\s+states|canada|united\s+kingdom|england|london|ireland|dublin|germany|berlin|munich|france|paris|"
+    r"spain|madrid|barcelona|portugal|lisbon|italy|milan|netherlands|amsterdam|belgium|switzerland|zurich|sweden|"
+    r"stockholm|norway|denmark|finland|nordics|poland|warsaw|czechia|czech\s+republic|romania|ukraine|turkey|israel|"
+    r"tel\s+aviv|india|bangalore|bengaluru|hyderabad|singapore|japan|tokyo|korea|seoul|china|australia|sydney|"
+    r"melbourne|new\s+zealand|philippines|dach|emea|apac|europe|san\s+francisco|new\s+york|nyc|seattle|austin|"
+    r"boston|chicago|toronto|vancouver)\b",
+    re.I,
+)
+TITLE_PLACE_CS = re.compile(r"\b(US|USA|UK|EU)\b")
+
+
+def title_place(title: str) -> str:
+    """El lugar fuera de LATAM que nombra el título, o "" si no nombra ninguno (o también abre a LATAM/todo el mundo)."""
+    t = strip_accents(title or "")
+    if LATAM_GEO.search(t) or WORLD_GEO.search(t) or AMERICAS_GEO.search(t):
+        return ""
+    m = TITLE_PLACE.search(t) or (None if t.isupper() else TITLE_PLACE_CS.search(t))
+    return m.group(0) if m else ""
+
+
 def location_places(location: str) -> str:
     """Lo que queda de la ubicación al quitar palabras de modalidad: si queda algo, es un lugar concreto."""
     rest = _NON_PLACE.sub(" ", strip_accents(location or ""))
@@ -203,6 +226,10 @@ def apply_rules(title: str, location: str, remote: Optional[bool], description: 
     flags = {"adjacent": ["rol adyacente"], "other": ["título fuera de la lista"]}.get(kind, [])
     if requires_degree(description):
         flags.append("requiere título")
+    place = title_place(title)
+    if place:
+        return RuleResult(decision="discard", reason=f"no elegible: ubicación (el título nombra {place})",
+                          eligibility="not_eligible", role_kind=kind, flags=flags)
     geo, geo_reason = geo_check(location, remote, description, extra, source)
     if geo == "not_eligible":
         return RuleResult(decision="discard", reason=f"no elegible: ubicación ({geo_reason})", eligibility=geo, role_kind=kind, flags=flags)

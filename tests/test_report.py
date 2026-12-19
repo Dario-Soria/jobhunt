@@ -124,7 +124,8 @@ def test_failing_stage_does_not_stop_the_run(cfg, conn, monkeypatch):
 
 def _qualified_job(conn):
     jid = upsert_job(conn, RawJob(source="ashby", source_id="1", company="Vapi", title="Solutions Engineer",
-                                  location="Remote - LATAM", remote=True, description="AI agents"), start_run(conn))[0]
+                                  location="Remote - LATAM", remote=True, description="AI agents", ats="ashby"),
+                     start_run(conn))[0]
     conn.execute("INSERT INTO scores(job_id, score, justification, matches, gaps, model, at) VALUES (?, 88, 'x', '[]', '[]', 'm', '2026-12-10')", (jid,))
     conn.execute("UPDATE jobs SET state = 'qualified' WHERE id = ?", (jid,))
     conn.commit()

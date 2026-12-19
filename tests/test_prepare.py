@@ -85,12 +85,57 @@ def test_prepare_produces_all_materials(cfg, conn, profile, http, tmp_path):
     state = prepare_job(conn, cfg, profile, LLM(cfg, conn, client=FakeClaude(default_responder)), http, job)
     assert state == "prepared"
     kinds = {r["kind"]: dict(r) for r in conn.execute("SELECT * FROM materials WHERE job_id = ?", (job["id"],))}
-    assert {"cv", "answers", "email", "linkedin_referral"} <= set(kinds)
+    assert {"cv", "email", "linkedin_referral"} <= set(kinds)
+    # Ashby no publica sus preguntas: no se escriben respuestas genéricas (las reales se responden al llenar el formulario).
+    assert "answers" not in kinds
     assert kinds["cv"]["path"].endswith(".pdf") and kinds["cv"]["judge_ok"] == 1
     assert kinds["email"]["target"] == "ana@vapi.ai" and kinds["email"]["content"].startswith("Subject:")
-    answers = json.loads(kinds["answers"]["content"])
-    assert answers and all(a["answer"] for a in answers)
     assert kinds["linkedin_referral"]["target"] == "Ana Pérez"
+
+
+def test_answers_only_for_real_greenhouse_questions(cfg, conn, profile):
+    from jobhunt.http import Http
+    from tests.conftest import make_transport
+
+    questions = {"questions": [
+        {"label": "First Name", "required": True, "fields": [{"type": "input_text"}]},
+        {"label": "Why do you want to work at Kore.ai?", "required": True, "fields": [{"type": "textarea"}]},
+    ]}
+    http = Http(transport=make_transport({"jobs/77?questions=true": (200, json.dumps(questions), "application/json")}))
+    job = _qualified_job(conn, source="greenhouse", source_id="77", company="Kore.ai", ats="greenhouse",
+                         url="https://boards.greenhouse.io/koreaiinc/jobs/77", apply_url="https://boards.greenhouse.io/koreaiinc/jobs/77",
+                         extra={"board": "koreaiinc", "job_id": 77})
+    claude = FakeClaude(default_responder)
+    assert prepare_job(conn, cfg, profile, LLM(cfg, conn, client=claude), http, job) == "prepared"
+    row = conn.execute("SELECT content FROM materials WHERE job_id = ? AND kind = 'answers'", (job["id"],)).fetchone()
+    answers = json.loads(row["content"])
+    assert [a["question"] for a in answers] == ["Why do you want to work at Kore.ai?"]
+    http.close()
+
+
+def test_old_qualified_posts_are_not_prepared(cfg, conn, profile, http):
+    """Caso del 19/12/2026: avisos de hace meses (A.Team de 2024, N-iX de agosto) se prepararon con el modelo grande."""
+    from jobhunt.prepare.pipeline import prepare_qualified
+
+    old = _qualified_job(conn, posted_at="2024-06-16T18:08:52+00:00")
+    claude = FakeClaude(default_responder)
+    stats = prepare_qualified(conn, cfg, profile, LLM(cfg, conn, client=claude), http)
+    assert stats["too_old"] == 1 and stats["prepared"] == 0 and not claude.calls
+    row = conn.execute("SELECT state, state_reason FROM jobs WHERE id = ?", (old["id"],)).fetchone()
+    assert row["state"] == "discarded" and "más de 14 días" in row["state_reason"]
+
+
+def test_aggregator_job_placed_elsewhere_on_company_portal_is_discarded_before_preparing(cfg, conn, profile, http):
+    """Caso Grafana (18/12/2026): el agregador dice "Anywhere"/LATAM, el portal real de la empresa otro país."""
+    from jobhunt.prepare.pipeline import prepare_qualified
+
+    job = _qualified_job(conn, source="weworkremotely", ats="weworkremotely", url="https://weworkremotely.com/x",
+                         apply_url="https://weworkremotely.com/x")
+    claude = FakeClaude(default_responder)
+    stats = prepare_qualified(conn, cfg, profile, LLM(cfg, conn, client=claude), http)
+    assert stats["discarded_location"] == 1 and not claude.calls
+    row = conn.execute("SELECT state, state_reason FROM jobs WHERE id = ?", (job["id"],)).fetchone()
+    assert row["state"] == "discarded" and "portal de la empresa" in row["state_reason"] and "San Francisco" in row["state_reason"]
 
 
 def test_company_in_cooldown_is_not_prepared(cfg, conn, profile, http):
