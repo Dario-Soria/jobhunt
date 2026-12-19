@@ -6,7 +6,7 @@ from jobhunt.discovery import start_run, upsert_job
 from jobhunt.llm import LLM, BudgetExceeded
 from jobhunt.models import RawJob
 from jobhunt.qualify.pipeline import qualify_new_jobs
-from jobhunt.qualify.rules import apply_rules, requires_degree
+from jobhunt.qualify.rules import apply_rules, requires_degree, role_check
 from jobhunt.qualify.segments import assign_segment
 from tests.conftest import FakeClaude, default_responder
 
@@ -42,6 +42,20 @@ def test_rules_table(title, location, remote, desc, extra, source, decision, rea
     r = apply_rules(title, location, remote, desc, extra, source)
     assert r.decision == decision, r
     assert reason in r.reason
+
+
+@pytest.mark.parametrize("title,kind", [
+    ("Ingeniero/a de Soluciones", "target"),
+    ("Arquitecto/a de Soluciones TI Senior", "target"),
+    ("Consultor Preventa", "target"),
+    ("Ingeniero de Implementación de IA e Hiperautomatización", "adjacent"),
+    ("Ingeniero LLM / RAG / Agentes", "adjacent"),
+    ("Especialista en Adopción de IA (Lima)", "adjacent"),
+    ("Practicante Agentes IA", None),
+    ("Ingeniero Junior en Inteligencia Artificial", None),
+])
+def test_spanish_titles_are_recognized(title, kind):
+    assert role_check(title)[0] == kind
 
 
 def test_adjacent_role_is_flagged():

@@ -86,6 +86,19 @@ search_queries:
   - customer engineer
   - ai deployment
 
+# Get on Board es casi todo LATAM y muchos avisos están en español: además de search_queries busca estos.
+# Su buscador también mira la descripción, así que conviene que sean frases de puesto, no palabras sueltas
+# ("integraciones" o "soporte técnico" traen cualquier cosa).
+getonbrd_queries:
+  - ingeniero de soluciones
+  - arquitecto de soluciones
+  - preventa
+  - consultor de soluciones
+  - ingeniero de implementación
+  - ingeniero de ia
+  - ingeniero llm
+  - especialista ia
+
 # Boards de portfolio hechos con Getro (jobs.a16z.com ya no usa Getro: no se puede leer así).
 getro_boards:
   - https://jobs.drivecapital.com
