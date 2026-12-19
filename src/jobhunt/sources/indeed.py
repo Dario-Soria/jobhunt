@@ -63,10 +63,17 @@ def _enum_value(v):
     return getattr(v, "value", v)
 
 
+AR_PLACE = re.compile(r"buenos\s+aires", re.I)
+
+
 def to_raw_job(p, published_ms: int | None, search: dict, query: str) -> RawJob:
     loc = p.location
     location = loc.display_location() if loc else ""
     city = (getattr(loc, "city", "") or "") if loc else ""
+    if loc and city and AR_PLACE.search(city) and str(search.get("country", "argentina")).lower() != "argentina":
+        # Hay barrios "Buenos Aires" en otros países (p. ej. en Ciudad de México): sin el barrio, la ubicación no
+        # parece Argentina a los filtros.
+        location = loc.model_copy(update={"city": None}).display_location()
     remote = bool(p.is_remote) or bool(REMOTE_PLACE.search(city))
     direct = p.job_url_direct or ""
     salary = _salary(p)
@@ -99,8 +106,11 @@ def to_raw_job(p, published_ms: int | None, search: dict, query: str) -> RawJob:
 
 
 def keep_job(job: RawJob, search: dict) -> bool:
-    """Con `onsite_states`, un aviso presencial o híbrido solo sirve si está en esas provincias (Indeed AR: B = provincia
-    de Buenos Aires, C = CABA). Los remotos se quedan siempre: la elegibilidad geográfica la decide qualify."""
+    """Con `remote: true`, solo remotos (Indeed ya los filtra; esto es por si el filtro no se aplica). Con
+    `onsite_states`, un aviso presencial o híbrido solo sirve si está en esas provincias (Indeed AR: B = provincia de
+    Buenos Aires, C = CABA). Los remotos se quedan siempre: la elegibilidad geográfica la decide qualify."""
+    if search.get("remote") and not job.remote:
+        return False
     states = [str(s).upper() for s in (search.get("onsite_states") or [])]
     if not states or job.remote:
         return True

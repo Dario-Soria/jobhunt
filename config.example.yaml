@@ -93,9 +93,11 @@ getro_boards:
 indeed:
   searches:
     # Argentina entera: los remotos ("Desde casa") siempre; los presenciales/híbridos solo en provincia de
-    # Buenos Aires (B) o CABA (C). Para sumar otro país: {country: mexico, location: Mexico}
-    # (los países LATAM cercanos los termina de decidir Claude, y eso gasta presupuesto).
+    # Buenos Aires (B) o CABA (C).
     - {country: argentina, location: Argentina, onsite_states: [B, C]}
+    # México, solo remotos (remote: true). Si aceptan gente desde Argentina lo decide Claude leyendo el aviso
+    # (filtro de ubicación con el modelo chico: unos 20-30 avisos por día). Otro país: {country: chile, location: Chile, remote: true}
+    - {country: mexico, location: Mexico, remote: true}
   results_per_query: 50
   # queries: [...]             # opcional: términos propios para Indeed; si no, usa search_queries
 

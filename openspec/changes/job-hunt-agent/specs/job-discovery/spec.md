@@ -15,7 +15,7 @@ El sistema SHALL recolectar avisos en cada corrida desde todas las fuentes habil
 
 #### Scenario: Indeed sin API pública
 - **WHEN** la fuente Indeed está habilitada
-- **THEN** el sistema busca cada término configurado en los países configurados de Indeed (por defecto Argentina), sin cuenta ni login, a través de la API que usa la app móvil de Indeed (librería JobSpy)
+- **THEN** el sistema busca cada término configurado en los países configurados de Indeed (por defecto Argentina, y México solo remotos), sin cuenta ni login, a través de la API que usa la app móvil de Indeed (librería JobSpy)
 - **AND** guarda la hora exacta de publicación, se queda con los avisos remotos y con los presenciales o híbridos de las provincias configuradas (por defecto CABA y provincia de Buenos Aires)
 
 #### Scenario: Indeed bloquea o cambia su API
