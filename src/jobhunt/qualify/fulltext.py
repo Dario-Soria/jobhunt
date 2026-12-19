@@ -92,8 +92,8 @@ def fetch_description(http, url: str) -> str:
     """El texto completo del aviso, o "" si no se pudo leer. Puede lanzar errores de red."""
     url = url or ""
     ats = detect_ats(url)
-    if ats == "linkedin" or not url.startswith("http"):
-        return ""          # LinkedIn pide iniciar sesión: no hay texto que leer
+    if ats in ("linkedin", "indeed") or not url.startswith("http"):
+        return ""          # LinkedIn pide iniciar sesión e Indeed bloquea bots: el texto ya viene de la fuente
     if ats == "greenhouse" and (m := _GH.search(url)):
         return _greenhouse(http, m.group(1), m.group(2))
     if ats == "lever" and (m := _LEVER.search(url)):

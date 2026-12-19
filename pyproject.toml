@@ -19,6 +19,7 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "dnspython>=2.6",
   "jinja2>=3.1",
+  "python-jobspy==1.5.0",   # fuente Indeed: usa clases internas de JobSpy, por eso la versión va fija
 ]
 
 [project.optional-dependencies]

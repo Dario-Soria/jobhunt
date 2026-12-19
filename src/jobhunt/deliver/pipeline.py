@@ -57,7 +57,8 @@ def deliver_ats(conn, cfg: Config, profile: Profile, llm: Optional[LLM], job: di
         else:
             extra_reason = f" — {res.reason}"
     if ats not in SUPPORTED_ATS:
-        reason = "solo acepta Easy Apply de LinkedIn" if ats == "linkedin" else f"ATS sin adaptador ({ats or 'desconocido'})"
+        reason = {"linkedin": "solo acepta Easy Apply de LinkedIn",
+                  "indeed": "se postula dentro de Indeed (con tu cuenta de Indeed)"}.get(ats, f"ATS sin adaptador ({ats or 'desconocido'})")
         enqueue_manual(conn, job["id"], "ats", reason + extra_reason, link, "CV y respuestas listos en data/cvs y en la base")
         return "manual"
     cv = _material(conn, job["id"], "cv")
