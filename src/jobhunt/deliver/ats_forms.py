@@ -310,8 +310,19 @@ _COMBO_VALUE_JS = """el => {
   for (let i = 0; i < 6 && c; i++, c = c.parentElement) {
     if (/control/.test(c.className || '')) return (c.innerText || '').trim();
   }
+  if (el.tagName === 'INPUT' && /autocomplete/.test(el.className || '')) return (el.value || '').trim();  // Ashby
   return null;
 }"""
+
+
+def _typed_variants(alt: str) -> list[str]:
+    """Qué escribir en un autocompletado: la respuesta y, si trae una aclaración entre paréntesis, también esa
+    aclaración ("Citizen (Argentina)" -> "Argentina"), porque estos buscadores filtran por el texto escrito."""
+    out = [alt]
+    m = re.fullmatch(r"\s*(.*?)\s*\((.+?)\)\s*", alt)
+    if m:
+        out.append(m.group(2).strip())
+    return [v for v in dict.fromkeys(out) if v]
 
 
 def _combobox_value(loc) -> Optional[str]:
@@ -333,11 +344,11 @@ def _fill_combobox(page, loc, value: str) -> Optional[str]:
     hit = best_option(texts, value) if texts else None
     if hit is None:
         # 2) Autocompletado: se escribe cada alternativa y se toma la primera opción sugerida que coincida.
-        for alt in alternatives:
-            loc.fill(alt)
+        for typed in (v for alt in alternatives for v in _typed_variants(alt)):
+            loc.fill(typed)
             page.wait_for_timeout(1200)
             texts = [t.strip() for t in options.all_inner_texts()]
-            hit = best_option(texts, alt) or (texts[0] if len(texts) == 1 else None)
+            hit = best_option(texts, typed) or (texts[0] if len(texts) == 1 else None)
             if hit:
                 break
     if hit is None:
