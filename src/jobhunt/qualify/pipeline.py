@@ -23,7 +23,9 @@ log = logging.getLogger(__name__)
 PROPOSABLE_SOURCES = {"hn", "yc", "getro"}
 DEFAULT_MIN_SCORE = 70
 RECONSIDER_DAYS = 14   # solo se revisan descartados que alguna fuente mostró en estas dos semanas (siguen abiertos)
-DEFAULT_MAX_AGE_HOURS = 24   # solo se califican avisos publicados en las últimas N horas (0 = sin límite)
+DEFAULT_MAX_AGE_HOURS = 36   # solo se califican avisos publicados en las últimas N horas (0 = sin límite). Más de 24:
+                             # si un día no corre la tarea, lo publicado ese día se califica al siguiente
+DEFAULT_REVIEW_BAND = 8      # puntajes entre el umbral y umbral+N-1 se confirman con un modelo mejor antes de preparar
 # Descartes que hicieron las reglas solas (sin LLM): si las reglas cambian, se vuelven a mirar.
 _RULE_REASON = re.compile(r"^(rol|seniority)$|^no elegible: ubicación \((?!LLM:)")
 
@@ -170,9 +172,11 @@ def _ensure_description(conn: sqlite3.Connection, http, job: dict, extra: dict) 
 
 def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None, http=None) -> dict:
     stats = {"rules_discarded": 0, "pending_llm": 0, "scored": 0, "qualified": 0, "below_threshold": 0,
-             "proposed_companies": 0, "llm_errors": 0, "no_description": 0, "discard_reasons": {}}
+             "proposed_companies": 0, "llm_errors": 0, "no_description": 0, "reviewed": 0, "review_dropped": 0,
+             "discard_reasons": {}}
     stats["rechecked_discarded"] = recheck_qualified(conn)
     min_score = int(cfg.get("thresholds.min_score", DEFAULT_MIN_SCORE))
+    review_band = int(cfg.get("thresholds.review_band", DEFAULT_REVIEW_BAND) or 0)
     max_age = float(cfg.get("limits.max_post_age_hours", DEFAULT_MAX_AGE_HOURS) or 0)
     stats["too_old"] = 0
     stats["reconsidered"] = reconsider_discarded(conn, profile, min_score, max_age)
@@ -239,6 +243,15 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
                     stats["rules_discarded"] += 1
                     continue
             sc = score_job(llm, profile, job)
+            model = llm.small
+            if review_band and min_score <= sc["score"] < min_score + review_band:
+                # Apenas arriba del umbral: preparar cuesta ~USD 0.30, una segunda opinión ~USD 0.02.
+                first = sc["score"]
+                sc = score_job(llm, profile, job, tier="medium")
+                model = llm.medium
+                sc["justification"] = f"{sc['justification']} [segunda opinión: {sc['score']}; el modelo chico le dio {first}]"
+                stats["reviewed"] += 1
+                stats["review_dropped"] += int(sc["score"] < min_score)
         except BudgetExceeded:
             budget_hit = True
             stats["pending_llm"] += 1
@@ -252,7 +265,7 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
         conn.execute(
             """INSERT OR REPLACE INTO scores(job_id, score, justification, matches, gaps, model, at, profile_hash, desc_hash)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (job["id"], sc["score"], sc["justification"], dumps(sc["matches"]), dumps(sc["gaps"]), llm.small, now_iso(),
+            (job["id"], sc["score"], sc["justification"], dumps(sc["matches"]), dumps(sc["gaps"]), model, now_iso(),
              p_hash, desc_hash(job["description"])),
         )
         stats["scored"] += 1

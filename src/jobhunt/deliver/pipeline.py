@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
+import traceback
 from pathlib import Path
 from typing import Optional
 
@@ -13,7 +15,7 @@ from jobhunt.db import loads
 from jobhunt.deliver import gate
 from jobhunt.deliver.ats_forms import SUPPORTED_ATS, FormFiller
 from jobhunt.deliver.browser import has_open_tab, reconcile_tabs, record_open_tab
-from jobhunt.deliver.resolve import resolve_to_company_ats
+from jobhunt.deliver.resolve import resolve_to_company_ats, resolved_location_problem
 from jobhunt.deliver.email_send import record_delivery, send_email
 from jobhunt.llm import LLM, BudgetExceeded
 from jobhunt.prepare import writer
@@ -23,6 +25,8 @@ from jobhunt.profile import Profile
 from jobhunt.qualify.rules import role_in_argentina_scope
 from jobhunt.qualify.segments import priority_key
 from jobhunt.state import transition
+
+log = logging.getLogger("jobhunt")
 
 
 def _material(conn, job_id: int, kind: str) -> Optional[dict]:
@@ -51,6 +55,10 @@ def deliver_ats(conn, cfg: Config, profile: Profile, llm: Optional[LLM], job: di
     if ats not in SUPPORTED_ATS and http is not None:
         # Aviso de agregador: se busca el mismo aviso en el portal ATS de la empresa.
         res = resolve_to_company_ats(conn, http, job)
+        problem = resolved_location_problem(res)
+        if problem:
+            transition(conn, job["id"], "discarded", problem[:300])
+            return "discarded"
         if res.status == "resolved":
             job = {**job, "ats": res.ats, "apply_url": res.apply_url}
             ats, link = res.ats, res.apply_url
@@ -59,7 +67,7 @@ def deliver_ats(conn, cfg: Config, profile: Profile, llm: Optional[LLM], job: di
     if ats not in SUPPORTED_ATS:
         reason = {"linkedin": "solo acepta Easy Apply de LinkedIn",
                   "indeed": "se postula dentro de Indeed (con tu cuenta de Indeed)"}.get(ats, f"ATS sin adaptador ({ats or 'desconocido'})")
-        enqueue_manual(conn, job["id"], "ats", reason + extra_reason, link, "CV y respuestas listos en data/cvs y en la base")
+        enqueue_manual(conn, job["id"], "ats", reason + extra_reason, link, "CV listo en data/cvs")
         return "manual"
     cv = _material(conn, job["id"], "cv")
     if not cv or not cv.get("path") or not cv.get("judge_ok"):
@@ -150,13 +158,26 @@ def deliver_prepared(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
             if stats.get("budget_hit"):
                 continue
             try:
-                results.append(deliver_ats(conn, cfg, profile, llm, job, filler, http=http))
+                r = deliver_ats(conn, cfg, profile, llm, job, filler, http=http)
             except BudgetExceeded:
                 # Una pregunta abierta del formulario necesitaba al LLM y se llegó al tope: el aviso queda preparado
                 # (sin email, para no marcarlo enviado a medias) y sale en la próxima corrida. Los de la cola manual
                 # siguen mandando su email, que ya está redactado.
                 stats["budget_hit"] = True
                 continue
+            except Exception as e:
+                # Un formulario que falla no frena el envío de los demás: va a la cola manual y queda en el resumen.
+                msg = (str(e).strip().splitlines() or [type(e).__name__])[0][:200]
+                log.error("error enviando %s — %s: %s\n%s", job["company"], job["title"], msg, traceback.format_exc())
+                enqueue_manual(conn, job["id"], "ats", f"error al llenar el formulario: {msg}",
+                               job.get("apply_url") or job.get("url") or "", "CV listo en data/cvs")
+                transition(conn, job["id"], "manual", f"error al llenar el formulario: {msg}"[:300])
+                stats.setdefault("failed", []).append(f"{job['company']} — {job['title']}: {msg}"[:300])
+                continue
+            if r == "discarded":
+                stats["discarded"] = stats.get("discarded", 0) + 1
+                continue
+            results.append(r)
         results.append(deliver_email(conn, cfg, job, mailer))
         for r in results:
             if r.startswith("blocked:"):

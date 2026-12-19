@@ -10,6 +10,7 @@ shadow_mode:
 
 thresholds:
   min_score: 70                # puntaje mínimo para preparar y enviar
+  review_band: 8               # puntajes de min_score a min_score+7 se confirman con llm.review_model antes de preparar (0 = no)
 
 limits:
   applications_per_day: 10
@@ -19,7 +20,8 @@ limits:
   max_followups: 1
 
   prepare_per_run: 0           # 0 = el doble del tope diario de postulaciones
-  max_post_age_hours: 24       # solo se califican avisos publicados en las últimas N horas (0 = sin límite)
+  max_post_age_hours: 36       # solo se califican avisos publicados en las últimas N horas (0 = sin límite)
+  max_prepare_age_days: 14     # no se preparan (ni se gasta en) avisos publicados hace más de N días (0 = sin límite)
 
 digest:
   hour: 15                     # un digest por día, en la primera corrida desde esta hora (local). Con la corrida
@@ -45,6 +47,7 @@ forms:
 llm:
   small_model: claude-haiku-5-5   # filtro ambiguo y scoring
   large_model: claude-opus-5-5    # redacción y juez
+  review_model: claude-sonnet-5-5 # segunda opinión de los puntajes apenas arriba del umbral (thresholds.review_band)
   server_side_fallbacks: true     # reintento del lado del servidor si el modelo grande rechaza un pedido
   daily_budget_usd: 3.0
   delivery_reserve_usd: 0.5      # la preparación (modelo grande) se frena cuando queda menos que esto, para que el envío pueda responder formularios
@@ -67,7 +70,7 @@ sources:
   yc: true
   getonbrd: true
   himalayas: true
-  remoteok: true
+  remoteok: false               # su API llega con ~24 hs de atraso: con max_post_age_hours casi todo llega viejo, y nunca dio un aviso útil
   weworkremotely: true
   getro: true
   indeed: true                 # vía JobSpy (no oficial, sin login); ver bloque indeed más abajo

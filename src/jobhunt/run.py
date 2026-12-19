@@ -116,6 +116,8 @@ def run(cfg: Config, *, stages: Optional[set[str]] = None, send_digest: bool = T
             if res is not None:
                 stats["deliver"] = res
                 log.info("envío: %s", res)
+                for f in res.get("failed", []):
+                    stats.setdefault("errors", []).append({"stage": "envío", "error": f})
         if "track" in stages:
             from jobhunt.tracking import check_replies, send_followups
 

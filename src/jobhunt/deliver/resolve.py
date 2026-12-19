@@ -29,6 +29,7 @@ class Resolution:
     apply_url: str = ""
     matched_title: str = ""
     reason: str = ""
+    location: str = ""          # la ubicación que publica la empresa en su propio portal
 
 
 def slug_candidates(name: str) -> list[str]:
@@ -121,4 +122,15 @@ def resolve_to_company_ats(conn, http, job: dict) -> Resolution:
 
         propose_company(conn, job["company"], job.get("segment"), "agregador",
                         f"portal {ats}/{slug} encontrado al resolver un aviso de {job.get('primary_source') or job.get('ats')}")
-    return Resolution("resolved", ats, slug, apply_url, m.title)
+    return Resolution("resolved", ats, slug, apply_url, m.title, location=m.location or "")
+
+
+def resolved_location_problem(res: Resolution) -> str:
+    """Motivo para descartar si el portal real de la empresa ubica el puesto fuera del alcance (p. ej. un agregador
+    dice "Anywhere in the World" y Greenhouse dice "Sweden (Remote)"); "" si no hay problema."""
+    from jobhunt.qualify.rules import geo_check
+
+    if res.status != "resolved" or not res.location.strip():
+        return ""
+    geo, why = geo_check(res.location, None, "", {}, res.ats)
+    return f"no elegible: ubicación en el portal de la empresa ({why})" if geo == "not_eligible" else ""

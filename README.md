@@ -1,10 +1,10 @@
 # jobhunt — agente local de búsqueda de trabajo
 
 Corre en tu PC (Windows) una vez por día, a las 09:00, y hace esto:
-1. Recolecta avisos de fuentes gratuitas, Indeed incluido (solo califica los publicados en las últimas 24 hs).
+1. Recolecta avisos de fuentes gratuitas, Indeed incluido (solo califica los publicados en las últimas 36 hs: si un día no corre, al siguiente no se pierde nada).
 2. Filtra los que sirven para alguien remoto desde Buenos Aires.
-3. Los puntúa contra tu perfil.
-4. Prepara CV adaptado, respuestas, email y mensajes de LinkedIn.
+3. Los puntúa contra tu perfil. Los que quedan apenas arriba del umbral se confirman con un modelo mejor.
+4. Prepara CV adaptado, respuestas a las preguntas reales del formulario, email y mensajes de LinkedIn (no gasta en avisos de más de 14 días).
 5. Envía con barandas.
 6. Te manda un digest diario.
 

@@ -178,12 +178,12 @@ def test_recheck_sends_unconfirmed_qualified_back_to_llm(cfg, conn, profile, fak
 def test_old_posts_are_discarded_without_llm(cfg, conn, profile, fake_claude):
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
-    old = _add(conn, sid="old", posted_at=(now - timedelta(hours=30)).isoformat())
+    old = _add(conn, sid="old", posted_at=(now - timedelta(hours=40)).isoformat())
     fresh = _add(conn, sid="fresh", company="Retell", url="u-fresh", posted_at=(now - timedelta(hours=3)).isoformat())
     stats = qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=fake_claude))
     assert stats["too_old"] == 1 and stats["scored"] == 1
     states = {r["id"]: (r["state"], r["state_reason"]) for r in conn.execute("SELECT id, state, state_reason FROM jobs")}
-    assert states[old][0] == "discarded" and "más de 24 hs" in states[old][1]
+    assert states[old][0] == "discarded" and "más de 36 hs" in states[old][1]
     assert states[fresh][0] == "qualified"
     assert conn.execute("SELECT COUNT(*) FROM llm_costs").fetchone()[0] == 1   # solo se puntuó el reciente
 
@@ -198,3 +198,52 @@ def test_post_age_falls_back_to_first_seen_and_handles_formats():
     assert not is_too_old({"posted_at": "2026-12-18"}, 24, now)   # solo fecha: cuenta desde el final del día
     assert is_too_old({"posted_at": "2026-12-17"}, 24, now)
     assert not is_too_old({"posted_at": "2020-01-01T00:00:00+00:00"}, 0, now)   # 0 = sin límite
+
+
+@pytest.mark.parametrize("title, place", [
+    ("Principal Technical Marketing Engineer  | Sweden | Remote", "Sweden"),
+    ("Solutions Architect - United Kingdom", "United Kingdom"),
+    ("AI Support Engineer, Ads - Singapore", "Singapore"),
+    ("Applied AI Delivery Lead (Spanish-Speaking) - US Remote", "US"),
+    ("Technical CX, Japan", "Japan"),
+    ("Solutions Engineer, Europe & LATAM", ""),          # también abre a LATAM
+    ("Forward Deployed Engineer - Argentina", ""),
+    ("Solutions Engineer (Worldwide)", ""),
+    ("Customer Engineer, Americas", ""),                 # Américas: lo decide la ubicación/LLM
+    ("SOLUTIONS ENGINEER - JOIN US", ""),                # título en mayúsculas: "US" no es un país
+    ("Forward Deployed Engineer", ""),
+])
+def test_title_naming_a_country_outside_latam(title, place):
+    from jobhunt.qualify.rules import title_place
+    assert title_place(title) == place
+    rr = apply_rules(title, "Anywhere in the World", True, "", {}, "weworkremotely")
+    assert (rr.decision == "discard") == bool(place)
+    if place:
+        assert rr.reason.startswith("no elegible: ubicación (el título nombra")
+
+
+def _score_responder(small: int, review: int):
+    def responder(system, prompt, kw):
+        out = default_responder(system, prompt, kw)
+        if "recruiter. score" in system.lower():
+            out = {**out, "score": review if "sonnet" in kw["model"] else small}
+        return out
+    return responder
+
+
+@pytest.mark.parametrize("small, review, state", [(72, 64, "discarded"), (72, 80, "qualified"), (88, None, "qualified"),
+                                                 (60, None, "discarded")])
+def test_borderline_scores_get_a_second_opinion(cfg, conn, profile, small, review, state):
+    claude = FakeClaude(_score_responder(small, review or 0))
+    jid = _add(conn)
+    stats = qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=claude))
+    models = [c["model"] for c in claude.calls]
+    assert any("sonnet" in m for m in models) == (review is not None)
+    row = conn.execute("SELECT j.state, s.score, s.model, s.justification FROM jobs j JOIN scores s ON s.job_id = j.id "
+                       "WHERE j.id = ?", (jid,)).fetchone()
+    assert row["state"] == state
+    if review is not None:
+        assert row["score"] == review and "sonnet" in row["model"] and f"le dio {small}" in row["justification"]
+        assert stats["reviewed"] == 1 and stats["review_dropped"] == int(review < 70)
+        purposes = {r[0] for r in conn.execute("SELECT purpose FROM llm_costs")}
+        assert "score_review" in purposes

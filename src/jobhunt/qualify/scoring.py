@@ -35,8 +35,12 @@ ELIGIBILITY_SYSTEM = (
     "eligible. 'Americas' or 'AMER' alone is not enough: if the rest of the posting only mentions US/Canada (US states or "
     "cities, pay ranges or benefits only for the US or Canada such as 401(k), US work authorization) and never Latin "
     "America or other countries, answer not eligible. Words like 'global company' or 'international customers' say "
-    "nothing about where the candidate may live. When the posting says only 'Remote' with no restriction or US/Canada "
-    "signal anywhere in the text, answer eligible with low confidence."
+    "nothing about where the candidate may live. If the title, the location, a headquarters line or a pay range points "
+    "to one specific country outside Latin America (for example 'Sweden', 'UK', 'Germany' or a salary only in SEK, "
+    "GBP or EUR), answer not eligible, even if a job board says 'Anywhere in the World': boards often add that by "
+    "default. If you are unsure whether candidates outside one specific country are accepted, answer not eligible. "
+    "When the posting says only 'Remote' with no restriction or country signal anywhere in the text, answer eligible "
+    "with low confidence."
 )
 
 SCORE_SYSTEM = (
@@ -61,8 +65,13 @@ def classify_eligibility(llm: LLM, job: dict) -> dict:
     return llm.json("small", ELIGIBILITY_SYSTEM, _job_block(job), ELIGIBILITY_SCHEMA, purpose="eligibility", max_tokens=1500, effort="low")
 
 
-def score_job(llm: LLM, profile: Profile, job: dict) -> dict:
+def score_job(llm: LLM, profile: Profile, job: dict, tier: str = "small") -> dict:
+    """tier "small": el puntaje de todos los avisos. tier "medium": segunda opinión, más cuidadosa, para los que
+    quedan apenas arriba del umbral (el modelo chico puntúa en escalones y le pone 72 a casi todo lo dudoso)."""
     prompt = f"<candidate>\n{profile.facts_text()}\n</candidate>\n\n<job>\n{_job_block(job)}\n</job>"
-    out = llm.json("small", SCORE_SYSTEM, prompt, SCORE_SCHEMA, purpose="score", max_tokens=3000, effort="low")
+    if tier == "small":
+        out = llm.json("small", SCORE_SYSTEM, prompt, SCORE_SCHEMA, purpose="score", max_tokens=3000, effort="low")
+    else:
+        out = llm.json(tier, SCORE_SYSTEM, prompt, SCORE_SCHEMA, purpose="score_review", max_tokens=4000, effort="medium")
     out["score"] = max(0, min(100, int(out.get("score", 0))))
     return out

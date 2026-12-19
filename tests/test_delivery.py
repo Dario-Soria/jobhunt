@@ -237,3 +237,39 @@ def test_uncertain_submission_goes_to_manual(cfg, conn, profile, tmp_path):
     deliver_prepared(conn, live, profile, None, FakeMailer(), FakeFiller(status="uncertain"))
     assert conn.execute("SELECT status FROM deliveries WHERE job_id = ?", (job["id"],)).fetchone()["status"] == "uncertain"
     assert "incierto" in conn.execute("SELECT reason FROM manual_queue WHERE job_id = ?", (job["id"],)).fetchone()["reason"]
+
+
+def test_number_field_never_gets_text(profile):
+    """Caso del 19/12/2026: 'Start date year' (type=number) recibía 'Immediately' y Playwright cortaba todo el envío."""
+    from jobhunt.deliver.ats_forms import FormField
+
+    fields = [FormField(idx=[0], type="file", label="Resume/CV", required=True),
+              FormField(idx=[1], type="number", label="Start date year", required=True),
+              FormField(idx=[2], type="number", label="Start date month", required=False)]
+    plan = plan_fields(fields, profile, Path("cv.pdf"), {})
+    assert not any(f.type == "number" for f, _ in plan.fills)
+    assert any("Start date year" in r for r in plan.reasons)
+
+
+class _BrokenFiller:
+    def __init__(self):
+        self.calls = 0
+
+    def run(self, apply_url, *a, **k):
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError("Locator.fill: Error: Cannot type text into input[type=number]")
+        return FakeFiller().run(apply_url, *a, **k)
+
+
+def test_one_failing_form_does_not_stop_the_others(cfg, conn, profile, tmp_path):
+    _prepared(conn, tmp_path, "1", "Vapi", with_email=False)
+    _prepared(conn, tmp_path, "2", "Retell", with_email=False)
+    filler = _BrokenFiller()
+    stats = deliver_prepared(conn, cfg, profile, None, FakeMailer(), filler)
+    assert filler.calls == 2 and stats["shadow"] == 1
+    assert len(stats["failed"]) == 1 and "input[type=number]" in stats["failed"][0]
+    states = sorted(r["state"] for r in conn.execute("SELECT state FROM jobs"))
+    assert states == ["manual", "prepared"]
+    q = conn.execute("SELECT reason FROM manual_queue").fetchone()
+    assert "error al llenar el formulario" in q["reason"]
