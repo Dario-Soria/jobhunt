@@ -22,8 +22,10 @@ def _epoch_iso(v) -> str:
         return ""
 
 
-def _queries(ctx: SourceContext) -> list[str]:
-    return list(ctx.cfg.get("search_queries", []) or [])
+def _queries(ctx: SourceContext, extra_key: str = "") -> list[str]:
+    """search_queries más, si se pide, los términos propios de una fuente (sin repetir)."""
+    qs = list(ctx.cfg.get("search_queries", []) or []) + (list(ctx.cfg.get(extra_key, []) or []) if extra_key else [])
+    return list(dict.fromkeys(q.strip() for q in qs if q and q.strip()))
 
 
 class YCSource(Source):
@@ -78,11 +80,13 @@ class YCSource(Source):
 
 
 class GetOnBoardSource(Source):
+    """Get on Board: casi todo LATAM y en español, así que además de search_queries usa getonbrd_queries."""
+
     name = "getonbrd"
 
     def fetch(self, ctx):
         out, seen = [], set()
-        for q in _queries(ctx):
+        for q in _queries(ctx, "getonbrd_queries"):
             url = f"https://www.getonbrd.com/api/v0/search/jobs?query={quote(q)}&per_page=50&expand=[%22company%22]"
             d = ctx.http.get_json(url)
             for item in d.get("data", []):

@@ -54,6 +54,28 @@ def test_board_adapters_parse_real_fixtures(cfg, conn, http):
         assert all(j.company and j.title and j.source == src.name for j in jobs), src.name
 
 
+def test_getonbrd_also_searches_its_spanish_queries(cfg, conn):
+    import httpx
+    from urllib.parse import unquote
+
+    seen = []
+    inner = make_transport()
+
+    def record(request):
+        seen.append(unquote(str(request.url)))
+        return inner.handle_request(request)
+
+    h = Http(transport=httpx.MockTransport(record))
+    try:
+        ctx = ctx_for(cfg, conn, h, search_queries=["solutions engineer", "preventa"],
+                      getonbrd_queries=["ingeniero de soluciones", "preventa", " "])
+        assert GetOnBoardSource().fetch(ctx)
+    finally:
+        h.close()
+    queries = [u.split("query=")[1].split("&")[0] for u in seen]
+    assert queries == ["solutions engineer", "preventa", "ingeniero de soluciones"]
+
+
 def test_same_job_in_two_sources_is_one_opportunity_preferring_ats_url(conn):
     run_id = start_run(conn)
     board = RawJob(source="himalayas", source_id="h1", company="Vapi", title="Solutions Engineer", url="https://himalayas.app/x")

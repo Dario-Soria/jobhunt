@@ -11,7 +11,9 @@ TARGET_ROLE = re.compile(
     r"solutions?\s+engineer|sales\s+engineer|forward[\s-]+deployed|applied\s+ai\s+engineer|"
     r"solutions?\s+architect|ai\s+deployment|deployment\s+(engineer|strategist|lead)|customer\s+engineer|"
     r"pre[\s-]?sales|technical\s+(solutions|sales)|solutions?\s+consultant|field\s+engineer|"
-    r"\bfde\b|agent\s+(engineer|deployment)",
+    r"\bfde\b|agent\s+(engineer|deployment)|"
+    # En español (Get on Board): "Ingeniero/a de Soluciones", "Arquitecto de Soluciones", "Preventa".
+    r"(ingenier|arquitect|consultor)[oa]?s?(/a)?\s+(de\s+)?(soluciones|preventa)|\bpreventa\b|ingenier[oa]s?(/a)?\s+de\s+ventas",
     re.I,
 )
 ADJACENT_ROLE = re.compile(
@@ -19,10 +21,12 @@ ADJACENT_ROLE = re.compile(
     r"customer\s+success\s+engineer|technical\s+success|developer\s+(advocate|relations)|devrel|"
     r"ai\s+(engineer|specialist|consultant|strategist)|llm\s+engineer|prompt\s+engineer|conversational\s+ai|"
     r"professional\s+services|technical\s+consultant|solutions?\s+(lead|manager|director|specialist)|"
-    r"head\s+of\s+(solutions|customer\s+engineering|deployment)|automation\s+(engineer|architect)",
+    r"head\s+of\s+(solutions|customer\s+engineering|deployment)|automation\s+(engineer|architect)|"
+    r"ingenier[oa]s?(/a)?\s+de\s+(implementacion|integracion(es)?)|ingenier[oa]s?(/a)?\s+(de\s+|en\s+)?(ia|llm|inteligencia\s+artificial)\b|"
+    r"especialista\s+(en\s+)?(adopcion\s+de\s+)?(ia|inteligencia\s+artificial)\b|consultor[a]?(/a)?\s+(tecnic[oa]|de\s+ia)",
     re.I,
 )
-JUNIOR = re.compile(r"\b(junior|jr\.?|intern(ship)?|trainee|entry[\s-]level|graduate|new\s+grad|associate|apprentice|working\s+student)\b|\b(engineer|architect)\s+i\b", re.I)
+JUNIOR = re.compile(r"\b(junior|jr\.?|intern(ship)?|trainee|entry[\s-]level|graduate|new\s+grad|associate|apprentice|working\s+student|practicante|pasante|becari[oa])\b|\b(engineer|architect)\s+i\b", re.I)
 NON_TARGET_FUNCTION = re.compile(r"\b(account\s+executive|sdr|bdr|recruit\w*|talent\s+acquisition|accountant|counsel|paralegal|designer|nurse|driver)\b", re.I)
 
 # Elegibilidad geográfica. Solo se mira la ubicación (y la cabecera de HN), nunca palabras sueltas de la
