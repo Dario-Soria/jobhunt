@@ -97,7 +97,11 @@ $env:PLAYWRIGHT_BROWSERS_PATH = ".playwright-browsers"; .\.venv\Scripts\python -
 
 ### 7. Indeed (no hace falta configurar nada)
 
-Indeed viene prendido (`sources.indeed: true`). Se lee con [JobSpy](https://github.com/speedyapply/JobSpy), que usa la misma API que la app móvil de Indeed: **no pide cuenta ni login**. Por defecto busca cada término de `search_queries` en Indeed Argentina, de las últimas 24 hs. Se queda con los avisos remotos ("Desde casa") y con los presenciales o híbridos de CABA y provincia de Buenos Aires. Para sumar otro país o cambiar eso, mirá el bloque `indeed:` de `config.example.yaml`.
+Indeed viene prendido (`sources.indeed: true`). Se lee con [JobSpy](https://github.com/speedyapply/JobSpy), que usa la misma API que la app móvil de Indeed: **no pide cuenta ni login**. Por defecto busca cada término de `search_queries`, de las últimas 24 hs, en dos lugares:
+
+- **Indeed Argentina:** los avisos remotos ("Desde casa") y los presenciales o híbridos de CABA y provincia de Buenos Aires.
+- **Indeed México, solo remotos:** muchos piden vivir en México, así que Claude lee cada uno y decide si acepta gente desde Argentina.
+ Para sumar otro país o cambiar eso, mirá el bloque `indeed:` de `config.example.yaml`.
 
 - **No es oficial.** Indeed cerró su API pública de búsqueda. Si Indeed cambia la suya o bloquea las consultas, la fuente falla y el error aparece en el resumen diario por mail ("Fuente con error: indeed"). Suele arreglarse actualizando JobSpy.
 - **Cómo se postula.** Si el aviso manda al sitio de la empresa, el agente lo trata como cualquier otro: si es Greenhouse, Lever o Ashby, lo llena solo. Si se postula dentro de Indeed ("Postularse con Indeed"), primero busca el mismo aviso en el portal de la empresa. Si no lo encuentra, va a la cola manual con el CV y las respuestas listos, para que lo mandes vos con tu cuenta de Indeed. El agente nunca inicia sesión en Indeed.

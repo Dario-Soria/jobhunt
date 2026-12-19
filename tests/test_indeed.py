@@ -53,8 +53,12 @@ def indeed_api(monkeypatch):
     return calls, set_responder
 
 
+AR = {"searches": [{"country": "argentina", "location": "Argentina", "onsite_states": ["B", "C"]}]}
+
+
 def make_ctx(cfg, http, **over):
-    c = load_config(root=cfg.root, overrides={**cfg.raw, **over}) if over else cfg
+    over.setdefault("indeed", AR)      # por defecto, solo la búsqueda de Argentina (el fixture es de Argentina)
+    c = load_config(root=cfg.root, overrides={**cfg.raw, **over})
     return SourceContext(http=http, cfg=c)
 
 
@@ -207,3 +211,63 @@ def test_indeed_apply_goes_to_manual_queue_with_clear_reason(cfg, conn, profile)
     assert deliver_ats(conn, cfg, profile, None, job, filler=None, http=None) == "manual"
     q = conn.execute("SELECT reason FROM manual_queue WHERE job_id = ?", (job["id"],)).fetchone()
     assert "Indeed" in q["reason"]
+
+
+def mexico_fixture():
+    """El fixture de Argentina pasado a México: misma forma de respuesta, otro país."""
+    import copy
+
+    data = copy.deepcopy(FIXTURE)
+    for r in data["data"]["jobSearch"]["results"]:
+        r["job"]["location"]["countryCode"] = "MX"
+    return data
+
+
+def test_default_searches_include_mexico_remote_only(cfg, http, indeed_api):
+    calls, set_responder = indeed_api
+    set_responder(lambda q: FakeResponse(200, FIXTURE))
+    ctx = SourceContext(http=http, cfg=load_config(root=cfg.root, overrides={**cfg.raw, "search_queries": ["sales engineer"]}))
+    searches = ctx.cfg.get("indeed.searches")
+    assert {"country": "mexico", "location": "Mexico", "remote": True} in searches
+    IndeedSource().fetch(ctx)
+    assert [c["headers"].get("indeed-co") for c in calls] == ["AR", "MX"]
+    # La de México pide remotos (atributo DSQF7) a Indeed; la de Argentina no (en AR ese filtro devuelve 0).
+    assert "DSQF7" not in calls[0]["query"] and "DSQF7" in calls[1]["query"]
+
+
+def test_remote_search_keeps_only_remote_jobs(cfg, http, indeed_api):
+    _, set_responder = indeed_api
+    set_responder(lambda q: FakeResponse(200, mexico_fixture()))
+    ctx = make_ctx(cfg, http, search_queries=["sales engineer"],
+                   indeed={"searches": [{"country": "mexico", "location": "Mexico", "remote": True}]})
+    jobs = IndeedSource().fetch(ctx)
+    assert jobs and all(j.remote for j in jobs)
+    assert len(jobs) < len(fixture_jobs())          # el fixture tiene presenciales: quedan afuera
+    assert all(j.location.endswith("Mexico") and j.extra["indeed_country"] == "mexico" for j in jobs)
+
+
+def test_mexico_remote_jobs_go_to_claude_for_eligibility(cfg, http, indeed_api):
+    _, set_responder = indeed_api
+    set_responder(lambda q: FakeResponse(200, mexico_fixture()))
+    ctx = make_ctx(cfg, http, search_queries=["sales engineer"],
+                   indeed={"searches": [{"country": "mexico", "location": "Mexico", "remote": True}]})
+    for j in IndeedSource().fetch(ctx):
+        r = apply_rules("Sales Engineer", j.location, j.remote, j.description, j.extra, j.source)
+        assert r.decision in ("ambiguous", "discard") and r.eligibility != "eligible", (j.location, r)
+
+
+def test_buenos_aires_neighbourhood_outside_argentina_does_not_look_argentine(cfg, http, indeed_api):
+    data = mexico_fixture()
+    job = data["data"]["jobSearch"]["results"][0]["job"]
+    job["location"].update({"city": "Buenos Aires", "admin1Code": "DIF"})
+    _, set_responder = indeed_api
+    set_responder(lambda q: FakeResponse(200, data))
+    ctx = make_ctx(cfg, http, search_queries=["sales engineer"],
+                   indeed={"searches": [{"country": "mexico", "location": "Mexico"}]})
+    j = next(x for x in IndeedSource().fetch(ctx) if x.source_id == f"in-{job['key']}")
+    assert j.location == "DIF, Mexico"
+    r = apply_rules("Sales Engineer", j.location, j.remote, j.description, j.extra, j.source)
+    assert r.eligibility != "eligible"
+    # En Argentina, Buenos Aires se queda.
+    set_responder(lambda q: FakeResponse(200, FIXTURE))
+    assert any("Buenos Aires" in x.location for x in IndeedSource().fetch(make_ctx(cfg, http, search_queries=["sales engineer"])))
