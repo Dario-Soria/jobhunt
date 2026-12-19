@@ -37,8 +37,9 @@ VALUES_JS = r"""
     } else if (f.type === 'checkbox_group') {
       v = f.idx.map((i, k) => { const x = el(i); return x && x.checked ? f.options[k] : null; }).filter(Boolean).join(' | ');
     } else if (f.type === 'combobox') {
-      let c = e;
-      for (let d = 0; d < 6 && c; d++, c = c.parentElement) if (/control/.test(c.className || '')) { v = (c.innerText || '').trim(); break; }
+      let c = e, found = false;
+      for (let d = 0; d < 6 && c; d++, c = c.parentElement) if (/control/.test(c.className || '')) { v = (c.innerText || '').trim(); found = true; break; }
+      if (!found && e.tagName === 'INPUT') v = (e.value || '').trim();  // Ashby: el valor elegido queda en el input
       if (/^select\.*$/i.test(v)) v = '';
       v = v.split('\n').map(s => s.trim()).filter(Boolean).join(' | ');
     } else if (f.type === 'select') {

@@ -13,6 +13,7 @@ SENSITIVE_PATTERNS: dict[str, list[str]] = {
     "salary": [
         r"salary", r"compensation", r"pay (range|expectation)", r"desired pay", r"expected (pay|rate|ctc)",
         r"hourly rate", r"rate expectation", r"pretension", r"remuneraci", r"\bctc\b", r"how much .* (earn|paid)",
+        r"commission", r"\bbonus(es)?\b(?! points?)", r"\bequity\b", r"\bote\b", r"on-target earnings", r"stock options?",
     ],
     "work_authorization": [
         r"authori[sz]ed to work", r"work authori[sz]ation", r"right to work", r"legally (eligible|able|permitted)",
@@ -53,13 +54,13 @@ STANDARD_RULES: list[tuple[str, str]] = [
     (r"^github", "github"),
     (r"^(portfolio|personal (web)?site|website|other website|portfolio url)\b", "portfolio"),
     (r"^(which |what )?time ?zone|huso horario", "timezone"),
-    (r"^(country|country of residence|pa[ií]s)$|^(in )?(which|what) country (do|will) you (currently )?(reside|live|be based)|^country (of|where you) (reside|live|residence)", "country"),
+    (r"^(country|country of (residence|employment)|pa[ií]s)$|^(in )?(which|what) country (do|will) you (currently )?(reside|live|be based)|^country (of|where you) (reside|live|residence)", "country"),
     (r"^(street |home |mailing |postal )?address( line 1)?$|^domicilio|^direcci[oó]n$", "address"),
     (r"^(city|ciudad|town)$", "city"),
     (r"^(state|province|provincia|state ?/ ?province|region)$", "province"),
     (r"^(zip|postal)( ?code)?$|^zip ?/ ?postal code$|^c[oó]digo postal$", "postal_code"),
-    (r"^(current |your )?(location|city|ciudad)( \(city\))?$|^where are you (currently )?(based|located)|^where (will|do) you (be )?(based|located|live|work from)", "location"),
-    (r"^how did you (hear|find)|^where did you (hear|find)|^referral source$", "how_did_you_hear"),
+    (r"^(current |your )?(work )?(location|city|ciudad)( \(city\))?$|^where are you (currently )?(based|located)|^where (will|do) you (be )?(based|located|live|work from)", "location"),
+    (r"^how did you (first )?(hear|find|learn)|^where did you (hear|find)|^referral source$", "how_did_you_hear"),
     (r"(college|university|school).*(attend|study|studied)|^education$|^(highest )?degree", "education"),
     (r"^(current|most recent|current or most recent) (company|employer)", "current_company"),
     (r"^(current|most recent) (title|role|position)|^what (is|was) your (current |most recent )?(job )?title", "current_title"),
@@ -78,7 +79,8 @@ _STD_COMPILED = [(re.compile(p, re.I), key) for p, key in STANDARD_RULES]
 
 
 _LABEL_PREFIX = re.compile(
-    r"^(please\s+)?((provide|enter|share|add|paste|include)\s+)?((a|the)\s+)?((link|url)\s+(to|for|of)\s+)?(your\s+)?", re.I
+    r"^(please\s+)?((provide|enter|share|add|paste|include|list|select|choose|state|specify)\s+)?((a|the)\s+)?"
+    r"((link|url)\s+(to|for|of)\s+)?((what|which)\s+is\s+)?(your\s+)?", re.I
 )
 
 
