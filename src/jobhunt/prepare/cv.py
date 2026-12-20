@@ -32,7 +32,21 @@ SYSTEM = (
     "and a 2-3 sentence summary in English that only restate facts present in the candidate profile. Never add "
     "employers, titles, metrics, years, tools, certifications or degrees that are not in the profile. Attribute each "
     "detail only to the role or project where the profile states it (e.g. a region mentioned for one role must not be "
-    "attached to another). Roles with a past end date are former roles: use the past tense."
+    "attached to another). Roles with a past end date are former roles: use the past tense. "
+    "Rules for the summary, each one a reason reviewers reject it: "
+    "(a) One voice: resume style with no pronouns at all (no I, my, he, she, his, her, they) and no candidate name; "
+    "every sentence starts with a verb or a noun phrase ('Led...', 'Built...', 'Solutions Engineer with...'). "
+    "(b) One source per claim: do not merge two bullets into one clause. A customer, system, API list or metric named "
+    "in one bullet belongs only to the thing that bullet describes; if two kinds of work are mentioned together, give "
+    "each its own clause with its own details. "
+    "(c) Same strength as the profile: keep the profile's own verb for authorship and responsibility ('primary author "
+    "of', 'contributed to', 'led', 'managed'); never turn it into a stronger or broader one such as 'built' or 'owned'. "
+    "(d) Same events as the profile: do not rephrase what happened into something else. If a customer asked for X and "
+    "the candidate also built Y, do not write that X was turned into, replaced by or became Y. When unsure, reuse "
+    "the bullet's wording. "
+    "(e) Time: use words like 'earlier', 'previously' or 'currently' only where the dates shown support them. Each "
+    "project is independent work with its own role and dates: give it its own sentence and never present it as part "
+    "of a job, or as before or after one, unless its dates say so."
 )
 
 
@@ -42,7 +56,10 @@ def _indexed_profile(p: Profile) -> str:
         lines.append(f"EXPERIENCE {i}: {e.title} — {e.company} ({e.start} – {e.end})")
         lines.extend(f"  bullet {j}: {b.text}" for j, b in enumerate(e.bullets))
     for i, pr in enumerate(p.projects):
-        lines.append(f"PROJECT {i}: {pr.name} ({pr.url})")
+        # Con rol y fechas: sin ellos el redactor adivina cuándo fue el proyecto y de quién era.
+        when = f"{pr.start} – {pr.end}" if pr.start else "no dates given"
+        role = f" — {pr.role}" if pr.role else ""
+        lines.append(f"PROJECT {i}: {pr.name}{role} ({when}; independent project, not part of any employer above) ({pr.url})")
         lines.extend(f"  bullet {j}: {b.text}" for j, b in enumerate(pr.bullets))
     lines.append("ALLOWED SKILLS: " + " | ".join(p.skills + p.stack))
     lines.append(f"CURRENT HEADLINE: {p.headline}")
