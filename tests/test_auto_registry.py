@@ -258,3 +258,46 @@ def test_backlog_window_can_be_turned_off(cfg, conn, profile, fake_claude):
     jid = _board_job(conn, "Vapi", "v1", 6)
     qualify_new_jobs(conn, off, profile, LLM(off, conn, client=fake_claude))
     assert conn.execute("SELECT state FROM jobs WHERE id = ?", (jid,)).fetchone()["state"] == "discarded"
+
+
+# ------------------------------------------------------------------ intermediarias: sin corte por antigüedad
+
+def _limits(cfg, **limits):
+    from jobhunt.config import load_config
+
+    return load_config(root=cfg.root, overrides={**cfg.raw, "limits": {**cfg.raw["limits"], **limits}})
+
+
+def test_intermediary_postings_are_scored_whatever_their_age(cfg, conn, profile, fake_claude, http):
+    from jobhunt.prepare.pipeline import prepare_qualified
+
+    on = _limits(cfg, no_age_limit_companies=["Silver.dev"])
+    old = _board_job(conn, "Silver.dev", "s1", 200)
+    other = _board_job(conn, "Stranger", "x1", 200)
+    stats = qualify_new_jobs(conn, on, profile, LLM(on, conn, client=fake_claude))
+    states = {r["id"]: r["state"] for r in conn.execute("SELECT id, state FROM jobs")}
+    assert states[old] == "qualified" and states[other] == "discarded" and stats["too_old"] == 1
+    # La preparación tampoco lo corta por viejo (sin LLM no prepara nada: solo se mira el corte).
+    assert prepare_qualified(conn, on, profile, None, http)["too_old"] == 0
+    assert conn.execute("SELECT state FROM jobs WHERE id = ?", (old,)).fetchone()["state"] == "qualified"
+    # Para una empresa que no está en la lista, el corte de la preparación sigue.
+    assert prepare_qualified(conn, _limits(cfg, no_age_limit_companies=[]), profile, None, http)["too_old"] == 1
+
+
+def test_old_postings_come_back_when_the_company_stops_being_cut(cfg, conn, profile, fake_claude):
+    off = _limits(cfg, no_age_limit_companies=[])
+    jid = _board_job(conn, "Coderio", "c1", 60)
+    kept = _board_job(conn, "Stranger", "x1", 60)
+    qualify_new_jobs(conn, off, profile, LLM(off, conn, client=fake_claude))
+    assert conn.execute("SELECT state_reason FROM jobs WHERE id = ?", (jid,)).fetchone()[0].startswith("aviso publicado hace más de")
+    on = _limits(cfg, no_age_limit_companies=["Coderio"])
+    stats = qualify_new_jobs(conn, on, profile, LLM(on, conn, client=fake_claude))
+    states = {r["id"]: r["state"] for r in conn.execute("SELECT id, state FROM jobs")}
+    assert stats["reconsidered"]["age"] == 1 and states[jid] == "qualified" and states[kept] == "discarded"
+
+
+def test_example_config_lists_the_intermediaries(cfg):
+    from jobhunt.config import load_config
+    from jobhunt.qualify.pipeline import evergreen_companies
+
+    assert {"silver dev", "hire hangar", "truelogic", "coderio"} <= evergreen_companies(load_config())

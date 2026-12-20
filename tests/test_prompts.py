@@ -30,3 +30,13 @@ def test_eligibility_prompt_accepts_onsite_only_in_buenos_aires():
 
     assert "on-site/hybrid anywhere other than the City of Buenos Aires or Buenos Aires Province" in ELIGIBILITY_SYSTEM
     assert "another Argentine province" in ELIGIBILITY_SYSTEM
+
+
+def test_score_criteria_treat_the_four_role_families_alike():
+    from jobhunt.qualify.scoring import SCORE_SYSTEM
+
+    s = SCORE_SYSTEM.lower()
+    for family in ("pre-sales", "post-sales", "building of ai/llm agents", "automation and integrations"):
+        assert family in s
+    assert "never lower the score because the role is internal engineering" in s
+    assert "check the candidate facts" in s

@@ -49,8 +49,12 @@ ELIGIBILITY_SYSTEM = (
 SCORE_SYSTEM = (
     "You are a precise technical recruiter. Score how well the candidate fits the job from 0 to 100, using only the "
     "candidate facts given. 90+ = near-perfect fit, 75-89 = strong fit worth applying, 50-74 = partial, <50 = poor. "
-    "Weigh: customer-facing AI/LLM agent work, pre-sales/solutions engineering, integrations, seniority, and any hard "
-    "requirements the candidate lacks. Segment: 1 AI agents for customer support/CX, 2 voice AI, 3 agentic automation / "
+    "The candidate targets four role families, all equally on target: (A) pre-sales and solutions engineering, "
+    "(B) post-sales, implementation and delivery, (C) hands-on building of AI/LLM agents and products, (D) automation "
+    "and integrations. Judge the fit against what this job asks for, whichever family it is: never lower the score "
+    "because the role is internal engineering rather than customer-facing, or customer-facing rather than engineering. "
+    "Weigh relevant experience, seniority and any hard requirements the candidate lacks; before listing a gap, check "
+    "the candidate facts for it. Segment: 1 AI agents for customer support/CX, 2 voice AI, 3 agentic automation / "
     "iPaaS, 4 YC or seed-stage startup, 5 part-time or contract role, 0 other. Use the lowest applicable number. "
     "Write justification, matches and gaps in Spanish, briefly."
 )

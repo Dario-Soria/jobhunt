@@ -246,7 +246,8 @@ def _score_responder(small: int, review: int):
 
 
 @pytest.mark.parametrize("small, review, state", [(72, 64, "discarded"), (72, 80, "qualified"), (88, None, "qualified"),
-                                                 (60, None, "discarded")])
+                                                 # Cerca del umbral por abajo tampoco decide solo el modelo chico.
+                                                 (62, 58, "discarded"), (62, 76, "qualified"), (55, None, "discarded")])
 def test_borderline_scores_get_a_second_opinion(cfg, conn, profile, small, review, state):
     claude = FakeClaude(_score_responder(small, review or 0))
     jid = _add(conn)
@@ -258,7 +259,8 @@ def test_borderline_scores_get_a_second_opinion(cfg, conn, profile, small, revie
     assert row["state"] == state
     if review is not None:
         assert row["score"] == review and "sonnet" in row["model"] and f"le dio {small}" in row["justification"]
-        assert stats["reviewed"] == 1 and stats["review_dropped"] == int(review < 70)
+        assert stats["reviewed"] == 1
+        assert stats["review_dropped"] == int(small >= 70 > review) and stats["review_rescued"] == int(small < 70 <= review)
         purposes = {r[0] for r in conn.execute("SELECT purpose FROM llm_costs")}
         assert "score_review" in purposes
 

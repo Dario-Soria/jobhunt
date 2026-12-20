@@ -29,3 +29,10 @@
 - [x] 5.1 Correr toda la batería de pruebas y verificar que pasa
 - [x] 5.2 Correr recolección y calificación reales contra una copia de la base, y verificar que LinkedIn trae avisos, que las empresas sembradas aportan avisos de Argentina o LATAM y que no hay errores nuevos
 - [x] 5.3 Hacer que el `config.yaml` del usuario tome `search_queries` y `getonbrd_queries` del ejemplo (tenía copiadas las listas viejas, que tapaban las nuevas) y verificar que la configuración carga con las familias A–D
+
+## 6. Ajustes después de la primera corrida real
+
+- [x] 6.1 Igualar las cuatro familias en el criterio de puntaje (antes pesaba preventa y trato con clientes) y verificar con una prueba del texto del criterio
+- [x] 6.2 Pedir segunda opinión también para los puntajes de 60 a 69 (`thresholds.rescue_band`) y verificar con pruebas de rescate, de confirmación del descarte y de puntaje lejano
+- [x] 6.3 No cortar por antigüedad los avisos de las intermediarias (`limits.no_age_limit_companies`), ni al calificar ni al preparar, y recuperar los que ya se habían descartado por viejos; verificar con pruebas
+- [x] 6.4 Guardar el criterio junto con el perfil en la huella del puntaje para que un cambio de criterio vuelva a puntuar, y verificar con una prueba

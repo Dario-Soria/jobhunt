@@ -11,6 +11,7 @@ shadow_mode:
 thresholds:
   min_score: 70                # puntaje mínimo para preparar y enviar
   review_band: 8               # puntajes de min_score a min_score+7 se confirman con llm.review_model antes de preparar (0 = no)
+  rescue_band: 10              # puntajes de min_score-10 a min_score-1 también pasan por llm.review_model antes de descartarse (0 = no)
 
 limits:
   applications_per_day: 10
@@ -24,6 +25,12 @@ limits:
   new_company_backlog_days: 14 # primera lectura de una empresa recién sumada al registro: durante sus primeros
                                # 3 días se califican sus avisos de hasta N días (0 = sin primera lectura)
   max_prepare_age_days: 14     # no se preparan (ni se gasta en) avisos publicados hace más de N días (0 = sin límite)
+  no_age_limit_companies:      # intermediarias de contratación: dejan los avisos abiertos durante meses, así que
+    - Silver.dev               # no se les aplica ningún corte por antigüedad (si cierran un puesto, sale de su portal)
+    - Hire Hangar
+    - Truelogic
+    - Coderio
+    - Anyone AI
 
 digest:
   hour: 15                     # un digest por día, en la primera corrida desde esta hora (local). Con la corrida
