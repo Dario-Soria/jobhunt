@@ -1,6 +1,7 @@
 """Juez LLM con rúbrica y un único reintento (design D7)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -64,9 +65,19 @@ def judge(llm: LLM, profile: Profile, job: dict, kind: str, text: str, recipient
     return v
 
 
+# Pronombres que hablan del candidato. "their" y "its" quedan afuera: suelen referirse a clientes o sistemas.
+_CV_PRONOUNS = re.compile(r"\b(?:I|[Hh]e|[Ss]he|[Hh]im|[Hh]is|[Hh]er|[Hh]ers|[Mm]y|me)\b")
+
+
 def hard_checks(kind: str, text: str) -> list[str]:
     """Chequeos deterministas que no dependen del juez."""
     problems = []
+    if kind == "cv":
+        # Solo titular y resumen, que son lo que redacta el modelo: los bullets y las skills salen textuales del perfil.
+        written = "\n".join(l for l in text.splitlines() if l.startswith(("Headline:", "Summary:")))
+        found = sorted({m.group(0).lower() for m in _CV_PRONOUNS.finditer(written)})
+        if found:
+            problems.append("the headline and summary must use one resume voice with no pronouns; remove: " + ", ".join(found))
     words = len(text.split())
     if kind == "email" and words > 190:  # cuerpo + firma
         problems.append(f"el email tiene {words} palabras (máximo 150 en el cuerpo)")
