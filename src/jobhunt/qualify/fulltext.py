@@ -15,6 +15,7 @@ MAX_FETCH_ATTEMPTS = 3  # corridas seguidas sin poder leer el aviso => se descar
 _GH = re.compile(r"greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)(?:/jobs/|&token=)(\d+)", re.I)
 _LEVER = re.compile(r"jobs\.lever\.co/([\w-]+)/([0-9a-f-]{36})", re.I)
 _ASHBY = re.compile(r"jobs\.ashbyhq\.com/([\w.%-]+)/([0-9a-f-]{36})", re.I)
+_LINKEDIN = re.compile(r"linkedin\.com/jobs/view/(?:[^/?#]*-)?(\d+)", re.I)
 _LD = re.compile(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>', re.S | re.I)
 
 
@@ -49,6 +50,24 @@ def _ashby(http, slug: str, job_id: str) -> str:
         if j.get("id") == job_id:
             return j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml", ""))
     return ""
+
+
+def _linkedin(http, job_id: str) -> str:
+    """La página pública del aviso, la que LinkedIn muestra sin iniciar sesión (no usa la cuenta del candidato)."""
+    from bs4 import BeautifulSoup
+
+    page = http.get_text(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}")
+    soup = BeautifulSoup(page, "html.parser")
+    body = soup.find("div", class_="show-more-less-html__markup")
+    if body is None:
+        return ""
+    text = html_to_text(str(body))
+    criteria = []
+    for item in soup.find_all("li", class_="description__job-criteria-item"):
+        head, value = item.find("h3"), item.find("span")
+        if head and value:
+            criteria.append(f"{head.get_text(strip=True)}: {value.get_text(strip=True)}")
+    return (text + ("\n\n" + "\n".join(criteria) if criteria else "")).strip()
 
 
 def _yc(page: str) -> str:
@@ -92,8 +111,11 @@ def fetch_description(http, url: str) -> str:
     """El texto completo del aviso, o "" si no se pudo leer. Puede lanzar errores de red."""
     url = url or ""
     ats = detect_ats(url)
-    if ats in ("linkedin", "indeed") or not url.startswith("http"):
-        return ""          # LinkedIn pide iniciar sesión e Indeed bloquea bots: el texto ya viene de la fuente
+    if ats == "linkedin":
+        m = _LINKEDIN.search(url)
+        return _linkedin(http, m.group(1)) if m else ""
+    if ats == "indeed" or not url.startswith("http"):
+        return ""          # Indeed bloquea bots: el texto ya viene de la fuente
     if ats == "greenhouse" and (m := _GH.search(url)):
         return _greenhouse(http, m.group(1), m.group(2))
     if ats == "lever" and (m := _LEVER.search(url)):

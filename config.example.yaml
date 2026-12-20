@@ -21,6 +21,8 @@ limits:
 
   prepare_per_run: 0           # 0 = el doble del tope diario de postulaciones
   max_post_age_hours: 36       # solo se califican avisos publicados en las últimas N horas (0 = sin límite)
+  new_company_backlog_days: 14 # primera lectura de una empresa recién sumada al registro: durante sus primeros
+                               # 3 días se califican sus avisos de hasta N días (0 = sin primera lectura)
   max_prepare_age_days: 14     # no se preparan (ni se gasta en) avisos publicados hace más de N días (0 = sin límite)
 
 digest:
@@ -74,17 +76,33 @@ sources:
   weworkremotely: true
   getro: true
   indeed: true                 # vía JobSpy (no oficial, sin login); ver bloque indeed más abajo
+  linkedin: true               # búsqueda pública vía JobSpy (no oficial, sin cuenta); ver bloque linkedin más abajo
   aijobs: false                # aijobs.net hoy redirige a foorilla.com; sin feed utilizable
 
-# Búsquedas para fuentes con buscador
+# Búsquedas para fuentes con buscador. Cuatro familias de títulos (spec job-qualification):
 search_queries:
+  # A. Preventa
   - solutions engineer
   - sales engineer
+  - presales engineer
+  - solutions consultant
+  - solutions architect
+  # B. Posventa y entrega
+  - implementation engineer
+  - technical account manager
+  - customer success engineer
+  - professional services consultant
+  - customer architect
+  # C. Constructor de IA
   - forward deployed engineer
   - applied ai engineer
-  - solutions architect
+  - ai engineer
   - customer engineer
   - ai deployment
+  # D. Automatización e integraciones
+  - automation engineer
+  - integration engineer
+  - rpa
 
 # Get on Board es casi todo LATAM y muchos avisos están en español: además de search_queries busca estos.
 # Su buscador también mira la descripción, así que conviene que sean frases de puesto, no palabras sueltas
@@ -98,6 +116,10 @@ getonbrd_queries:
   - ingeniero de ia
   - ingeniero llm
   - especialista ia
+  - consultor de implementación
+  - servicios profesionales
+  - ingeniero de automatización
+  - ingeniero de integraciones
 
 # Boards de portfolio hechos con Getro (jobs.a16z.com ya no usa Getro: no se puede leer así).
 getro_boards:
@@ -116,6 +138,29 @@ indeed:
     - {country: mexico, location: Mexico, remote: true}
   results_per_query: 50
   # queries: [...]             # opcional: términos propios para Indeed; si no, usa search_queries
+
+# LinkedIn: búsqueda pública de empleos, sin cuenta ni sesión (vía JobSpy). LinkedIn frena a los pocos pedidos
+# seguidos: por eso hay un tope de búsquedas por corrida. Si hay más términos que el tope, se van rotando entre
+# corridas. Solo se guardan los avisos con título de rol objetivo o adyacente (la búsqueda trae de todo).
+linkedin:
+  searches:
+    - {location: Argentina}
+  queries:
+    - solutions engineer
+    - presales engineer
+    - sales engineer
+    - solutions consultant
+    - preventa
+    - ingeniero de soluciones
+    - technical account manager
+    - implementation engineer
+    - forward deployed engineer
+    - ai engineer
+    - automation engineer
+    - integration engineer
+  results_per_query: 30
+  max_queries_per_run: 12      # búsquedas (término x ubicación) por corrida
+  pause_seconds: 10            # entre búsquedas
 
 yc_roles:
   - sales

@@ -27,11 +27,14 @@ SCORE_SCHEMA = obj(
 )
 
 ELIGIBILITY_SYSTEM = (
-    "You decide whether a remote job posting is open to a candidate who lives and works from Buenos Aires, Argentina "
+    "You decide whether a job posting is open to a candidate who lives and works from Buenos Aires, Argentina "
     "(UTC-3), without visa sponsorship or relocation. Eligible means the posting accepts candidates in Argentina, LATAM, "
     "Latin/South America, or anywhere in the world, or only requires overlap with US time zones. Not eligible means it "
     "restricts candidates to specific countries that exclude Argentina, requires US/EU work authorization, residency or "
-    "citizenship, or is on-site/hybrid. A role based in the United States and/or Canada, or in 'North America', is not "
+    "citizenship, or is on-site/hybrid anywhere other than the City of Buenos Aires or Buenos Aires Province (on-site "
+    "or hybrid there is fine; on-site or hybrid in another Argentine province such as Cordoba, Santa Fe or Mendoza is "
+    "not eligible, while a fully remote role open to all of Argentina is). A role based in the United States and/or "
+    "Canada, or in 'North America', is not "
     "eligible. 'Americas' or 'AMER' alone is not enough: if the rest of the posting only mentions US/Canada (US states or "
     "cities, pay ranges or benefits only for the US or Canada such as 401(k), US work authorization) and never Latin "
     "America or other countries, answer not eligible. Words like 'global company' or 'international customers' say "

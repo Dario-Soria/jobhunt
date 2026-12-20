@@ -36,7 +36,9 @@ def sync_registry(conn: sqlite3.Connection, registry_path: Path) -> int:
                VALUES (?, ?, ?, ?, ?, ?, 'active', 'registry', ?)
                ON CONFLICT(norm_name) DO UPDATE SET
                  name=excluded.name, segment=excluded.segment, ats=excluded.ats, slug=excluded.slug,
-                 domain=excluded.domain, status='active'""",
+                 domain=excluded.domain, status='active',
+                 -- una empresa que recién ahora pasa a activa (estaba propuesta) cuenta como recién incorporada
+                 created_at=CASE WHEN companies.status = 'active' THEN companies.created_at ELSE excluded.created_at END""",
             (c["name"], norm_company(c["name"]), c.get("segment"), c.get("ats"), c.get("slug"), c.get("domain"), now_iso()),
         )
     conn.commit()
@@ -47,20 +49,76 @@ def active_companies(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in conn.execute("SELECT * FROM companies WHERE status = 'active'")]
 
 
-def propose_company(conn: sqlite3.Connection, name: str, segment: int | None, origin: str, note: str = "") -> bool:
-    """Registra una empresa propuesta. Nunca la activa (requiere aprobación)."""
+def propose_company(conn: sqlite3.Connection, name: str, segment: int | None, origin: str, note: str = "",
+                    ats: str | None = None, slug: str | None = None) -> bool:
+    """Registra una empresa propuesta. Nunca la activa (requiere aprobación). `ats`/`slug`: el portal encontrado,
+    como dato para decidir."""
     norm = norm_company(name)
     if not norm:
         return False
     exists = conn.execute("SELECT status FROM companies WHERE norm_name = ?", (norm,)).fetchone()
-    if exists:
+    if exists and exists["status"] != "unlisted":
         return False
-    conn.execute(
-        "INSERT INTO companies(name, norm_name, segment, status, origin, note, created_at) VALUES (?, ?, ?, 'proposed', ?, ?, ?)",
-        (name, norm, segment, origin, note, now_iso()),
-    )
+    if exists:      # solo sabíamos que no tenía portal: ahora hay un motivo para proponerla
+        conn.execute("UPDATE companies SET name = ?, segment = ?, ats = ?, slug = ?, status = 'proposed', origin = ?, note = ?, "
+                     "created_at = ? WHERE norm_name = ?", (name, segment, ats, slug, origin, note, now_iso(), norm))
+    else:
+        conn.execute(
+            "INSERT INTO companies(name, norm_name, segment, ats, slug, status, origin, note, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?)",
+            (name, norm, segment, ats, slug, origin, note, now_iso()),
+        )
     conn.commit()
     return True
+
+
+def register_company(conn: sqlite3.Connection, name: str, ats: str, slug: str, segment: int | None, note: str = "") -> bool:
+    """Alta automática (spec job-discovery): la empresa queda activa sin aprobación, porque un aviso suyo elegible
+    se encontró en ese portal. Vive solo en la base (no toca companies.yaml). No revive una empresa rechazada ni
+    toca una que ya está activa. La fecha de alta se renueva: de ella depende la ventana de primera lectura."""
+    norm = norm_company(name)
+    if not norm or not ats or not slug:
+        return False
+    row = conn.execute("SELECT status FROM companies WHERE norm_name = ?", (norm,)).fetchone()
+    if row and row["status"] in ("active", "rejected"):
+        return False
+    if row:
+        conn.execute("UPDATE companies SET name = ?, segment = COALESCE(?, segment), ats = ?, slug = ?, status = 'active', "
+                     "origin = 'auto', note = ?, created_at = ? WHERE norm_name = ?",
+                     (name, segment, ats, slug, note, now_iso(), norm))
+    else:
+        conn.execute(
+            "INSERT INTO companies(name, norm_name, segment, ats, slug, status, origin, note, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 'active', 'auto', ?, ?)",
+            (name, norm, segment, ats, slug, note, now_iso()),
+        )
+    conn.commit()
+    return True
+
+
+def remember_no_board(conn: sqlite3.Connection, name: str) -> bool:
+    """La empresa no tiene portal Greenhouse/Lever/Ashby: se anota ('unlisted') para no volver a probar en cada
+    aviso suyo. No es una propuesta: no aparece en el resumen."""
+    norm = norm_company(name)
+    if not norm:
+        return False
+    row = conn.execute("SELECT status FROM companies WHERE norm_name = ?", (norm,)).fetchone()
+    if row and row["status"] != "unlisted":
+        return False
+    if row:
+        conn.execute("UPDATE companies SET created_at = ? WHERE norm_name = ?", (now_iso(), norm))
+    else:
+        conn.execute("INSERT INTO companies(name, norm_name, status, origin, note, created_at) "
+                     "VALUES (?, ?, 'unlisted', 'auto', 'sin portal Greenhouse, Lever o Ashby', ?)", (name, norm, now_iso()))
+    conn.commit()
+    return True
+
+
+def recent_auto_companies(conn: sqlite3.Connection, since_iso: str) -> list[dict]:
+    """Empresas que entraron solas al registro desde `since_iso`, para mostrarlas en los resúmenes."""
+    return [dict(r) for r in conn.execute(
+        "SELECT name, segment, ats, slug, note, created_at FROM companies WHERE status = 'active' AND origin = 'auto' "
+        "AND created_at >= ? ORDER BY created_at", (since_iso,))]
 
 
 def approve_company(conn: sqlite3.Connection, registry_path: Path, name: str, ats: str, slug: str, segment: int | None) -> None:

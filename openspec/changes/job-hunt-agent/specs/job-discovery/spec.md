@@ -23,7 +23,7 @@ El sistema SHALL recolectar avisos en cada corrida desde todas las fuentes habil
 - **THEN** la fuente queda registrada con error (no como "0 avisos") y el error aparece en el resumen diario por mail
 
 ### Requirement: Registro curado de empresas para ATS
-El sistema SHALL consultar los ATS públicos solo para las empresas del registro curado (nombre, segmento, tipo de ATS, identificador del board), y MUST NOT agregar empresas al registro sin aprobación del candidato.
+El sistema SHALL consultar los ATS públicos solo para las empresas del registro (nombre, segmento, tipo de ATS, identificador del board), y MUST NOT agregar empresas al registro sin aprobación del candidato, salvo el alta automática de empresas que contratan en Argentina (cambio `fuentes-argentina`).
 
 #### Scenario: Empresa del registro con board en Ashby
 - **WHEN** el registro contiene una empresa con ATS Ashby y su identificador de board

@@ -34,7 +34,7 @@ def _state(conn, jid):
 # ------------------------------------------------------------------ reglas
 
 def test_unlisted_title_goes_to_scoring_when_location_fits():
-    r = apply_rules("AI Enablement Lead", "Remote - LATAM", True, "", {}, "greenhouse")
+    r = apply_rules("Tech Product Owner | Inteligencia Artificial", "Remote - LATAM", True, "", {}, "greenhouse")
     assert r.decision == "pass" and "título fuera de la lista" in r.flags
     # Las exclusiones claras siguen: junior y funciones que no son las del candidato.
     assert apply_rules("Account Executive", "Remote - LATAM", True, "", {}, "ashby").reason == "rol"

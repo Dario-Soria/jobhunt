@@ -261,3 +261,100 @@ def test_borderline_scores_get_a_second_opinion(cfg, conn, profile, small, revie
         assert stats["reviewed"] == 1 and stats["review_dropped"] == int(review < 70)
         purposes = {r[0] for r in conn.execute("SELECT purpose FROM llm_costs")}
         assert "score_review" in purposes
+
+
+# ---------------------------------------------------------------- cambio fuentes-argentina
+
+@pytest.mark.parametrize("title,kind", [
+    # A. Preventa
+    ("Preventa Sr. | Cloud & IA", "target"),
+    ("Cybersecurity Presales Engineer", "target"),
+    ("Ingeniero de Soluciones Alloy", "target"),
+    ("Especialista de Preventa", "target"),
+    ("Value Engineer", "adjacent"),
+    # B. Posventa y entrega
+    ("Strategic Client Architect", "target"),
+    ("Senior Customer Architect", "target"),
+    ("Implementation Consultant", "adjacent"),
+    ("Technical Account Manager", "adjacent"),
+    ("Gerente de Servicios Profesionales", "adjacent"),
+    ("Líder de Implementaciones", "adjacent"),
+    ("Engagement Manager", "adjacent"),
+    # C. Constructor de IA
+    ("Senior Deployed AI Engineer – Anthropic", "target"),
+    ("AI Enablement Lead", "adjacent"),
+    ("Agent Architect", "adjacent"),
+    ("GTM Engineer", "adjacent"),
+    # D. Automatización e integraciones
+    ("RPA Automation Consultant", "adjacent"),
+    ("Integration Engineer (AMER)", "adjacent"),
+    ("Especialista en Automatización de Procesos", "adjacent"),
+    # Automatización de pruebas y títulos sin relación: fuera de las listas.
+    ("QA Automation Engineer - Latin America", "other"),
+    ("Senior Test Automation Engineer in .NET", "other"),
+    ("Customer Success Manager", "other"),
+    ("Consultor SAP HCM", "other"),
+])
+def test_title_families(title, kind):
+    assert role_check(title)[0] == kind
+
+
+@pytest.mark.parametrize("title,desc,why", [
+    ("Arquiteto(a) de Soluções Sênior", "", "título en portugués"),
+    ("Engenheiro de Implantação de IA - Híbrido", "", "título en portugués"),
+    ("Forward Deployed AI Engineer (Portugués)", "", "el título pide portugués"),
+    ("Solutions Engineer", "Requirements: fluent in Portuguese and English.", "la descripción exige portugués"),
+    ("Solutions Engineer", "Inglés avanzado. Portugués avanzado (excluyente).", "la descripción exige portugués"),
+    # No es portugués ni lo exige.
+    ("Forward Deployed Engineer - São Paulo", "", ""),
+    ("Solutions Engineer (Spanish or Portuguese)", "", ""),
+    ("Solutions Engineer", "Portuguese is a plus.", ""),
+    ("Solutions Engineer", "Fluent in Spanish or Portuguese.", ""),
+    ("GTM AI Systems", "Nice to have: Salesforce, Terraform or Kubernetes, evals and guardrails for LLM output, Portuguese fluency.", ""),
+    ("Arquitecto de Soluciones - Pleno conocimiento de AWS", "", ""),
+    ("Especialista en Implementación", "Coordinación con ventas y preventa.", ""),
+])
+def test_portuguese_is_discarded_by_rule(title, desc, why):
+    from jobhunt.qualify.rules import portuguese_reason
+
+    assert portuguese_reason(title, desc) == why
+    rr = apply_rules(title, "Remote - LATAM", True, desc, {}, "ashby")
+    if why:
+        assert rr.decision == "discard" and rr.reason == f"idioma: portugués ({why})"
+    else:
+        assert rr.decision != "discard"
+
+
+@pytest.mark.parametrize("location,remote,title,source,decision", [
+    ("Córdoba, Argentina", None, "Senior Forward Deployed Engineer (Hybrid)", "greenhouse", "discard"),
+    ("Córdoba, Argentina", False, "Senior Forward Deployed Engineer", "ashby", "discard"),
+    # Greenhouse no informa la modalidad: "no remoto" ahí no es un dato, decide el LLM con la descripción.
+    ("Córdoba, Argentina", False, "Senior Forward Deployed Engineer", "greenhouse", "ambiguous"),
+    ("Neuquén, Neuquén Province, Argentina", None, "Solutions Engineer", "linkedin", "ambiguous"),
+    ("Rosario, Santa Fe, Argentina", None, "Forward Deployed Engineer - Remote - Latin America", "linkedin", "pass"),
+    ("Buenos Aires, Argentina", False, "Presales Engineer (Hybrid)", "ashby", "pass"),
+    ("Greater Buenos Aires", None, "Solutions Engineer", "linkedin", "pass"),
+    ("Mendoza, Argentina / Buenos Aires, Argentina", False, "Solutions Engineer", "ashby", "pass"),
+    ("Argentina", None, "Solutions Engineer", "linkedin", "pass"),
+])
+def test_onsite_or_hybrid_only_in_buenos_aires(location, remote, title, source, decision):
+    rr = apply_rules(title, location, remote, "", {}, source)
+    assert rr.decision == decision, rr
+    if decision == "discard":
+        assert "fuera de Buenos Aires" in rr.reason
+
+
+def test_default_queries_cover_the_four_title_families(tmp_path):
+    from jobhunt.config import load_config
+
+    cfg = load_config(path=tmp_path / "no-existe.yaml")
+    families = {"A": ("presales", "preventa"), "B": ("implementation", "technical account"),
+                "C": ("forward deployed", "ai engineer"), "D": ("automation", "integration")}
+    for key in ("search_queries", "linkedin.queries"):
+        queries = " | ".join(cfg.get(key))
+        for family, words in families.items():
+            assert any(w in queries for w in words), (key, family)
+        for q in cfg.get(key):
+            assert role_check(q)[0] in ("target", "adjacent") or q == "rpa" or "customer success" in q, q
+    spanish = " | ".join(cfg.get("getonbrd_queries"))
+    assert "preventa" in spanish and "implementación" in spanish and "automatización" in spanish
