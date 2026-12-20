@@ -10,7 +10,7 @@ Recolecta periódicamente avisos de trabajo desde fuentes gratuitas y los normal
 El sistema SHALL recolectar avisos en cada corrida desde todas las fuentes habilitadas en la configuración, usando solo acceso gratuito y sin login.
 
 #### Scenario: Corrida programada
-- **WHEN** se dispara una corrida con las fuentes Greenhouse, Lever, Ashby, HN "Who is hiring?", YC Jobs, Get on Board, Himalayas, RemoteOK, We Work Remotely, boards de portfolio de VCs y aijobs.net habilitadas
+- **WHEN** se dispara una corrida con las fuentes Greenhouse, Lever, Ashby, HN "Who is hiring?", YC Jobs, Get on Board, Himalayas, RemoteOK, boards de portfolio de VCs y aijobs.net habilitadas
 - **THEN** el sistema consulta cada fuente y registra cuántos avisos obtuvo de cada una
 
 #### Scenario: Indeed sin API pública

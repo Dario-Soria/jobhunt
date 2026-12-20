@@ -1,4 +1,4 @@
-"""Avisos de agregadores (Himalayas, Get on Board, RemoteOK, WWR, HN, YC…): buscar el mismo aviso en el ATS de
+"""Avisos de agregadores (Himalayas, Get on Board, RemoteOK, HN, YC…): buscar el mismo aviso en el ATS de
 la empresa para llenarlo en piloto automático en lugar de derivarlo a la cola manual."""
 from __future__ import annotations
 

@@ -118,5 +118,6 @@
 ## Notas de implementación (2026-12-01)
 
 - El código de todas las tareas pendientes ya está escrito y tiene tests con dobles (Claude, Gmail y navegador falsos). Lo que falta en cada una es su verificación real, que depende de credenciales o de tiempo: 4.3 y 7.2 (API de Claude), 5.1, 5.2 y 9.1 (OAuth de Gmail), 5.3 (registrar la tarea en Windows), 5.4 y 8.6 (una semana de corridas) y 10.x (activación).
+- 3.5: We Work Remotely pasó a cobrarle al candidato por postular (WWR Pro, 20/12/2026): se sacó el adaptador y queda `sources.weworkremotely: false`.
 - 3.5: aijobs.net hoy redirige a foorilla.com y no tiene feed. Queda deshabilitado (`sources.aijobs: false`). jobs.a16z.com dejó de usar Getro y no se puede leer con ese adaptador.
 - Smoke test real: 5.841 avisos de 10 fuentes en 82 s, 4.862 únicos, 42 pasan las reglas. La segunda corrida es idempotente.
