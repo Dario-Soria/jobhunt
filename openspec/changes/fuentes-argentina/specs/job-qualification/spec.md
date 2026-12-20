@@ -46,3 +46,43 @@ El sistema SHALL aceptar avisos presenciales o híbridos solo cuando están en l
 #### Scenario: Otra provincia sin dato de modalidad
 - **WHEN** un aviso está ubicado en otra provincia argentina y no dice si es remoto, híbrido o presencial
 - **THEN** el sistema lo trata como ubicación ambigua y decide con la descripción completa
+
+### Requirement: Las cuatro familias valen igual al puntuar
+El sistema MUST puntuar el encaje del candidato contra lo que pide cada aviso tratando como igualmente objetivo a las cuatro familias de títulos, y MUST NOT bajar el puntaje porque el rol sea de ingeniería interna en vez de cara al cliente, ni al revés.
+
+#### Scenario: Rol de constructor de IA sin trato con clientes
+- **WHEN** un aviso de ingeniería de agentes de IA no incluye preventa ni trato con clientes
+- **THEN** el puntaje no baja por ese motivo y solo refleja la experiencia, la seniority y los requisitos que el candidato no cumple
+
+### Requirement: Segunda opinión cerca del umbral
+El sistema MUST pedir una segunda opinión a un modelo mejor para todo puntaje que quede cerca del umbral, por arriba o por abajo, en bandas configurables, y MUST usar ese segundo puntaje para decidir.
+
+#### Scenario: Puntaje apenas por debajo del umbral
+- **WHEN** el modelo chico puntúa un aviso entre el umbral menos la banda de rescate y el umbral menos uno
+- **THEN** el sistema lo vuelve a puntuar con el modelo mejor y lo califica solo si ese segundo puntaje alcanza el umbral
+
+#### Scenario: Puntaje lejos del umbral
+- **WHEN** el modelo chico puntúa un aviso por debajo de la banda de rescate
+- **THEN** el sistema lo descarta sin pedir segunda opinión
+
+### Requirement: Sin corte por antigüedad en intermediarias
+El sistema MUST calificar y preparar los avisos de las empresas configuradas como intermediarias de contratación sin importar su fecha de publicación, mientras sigan publicados en su portal.
+
+#### Scenario: Aviso viejo de una intermediaria
+- **WHEN** una intermediaria configurada tiene publicado un aviso de hace varios meses
+- **THEN** el sistema le aplica las reglas y el puntaje como a un aviso reciente
+
+#### Scenario: Aviso viejo de otra empresa
+- **WHEN** una empresa que no está configurada como intermediaria tiene un aviso más viejo que la ventana
+- **THEN** el sistema lo descarta por antigüedad sin gastar en puntuarlo
+
+#### Scenario: Una empresa pasa a ser intermediaria
+- **WHEN** se agrega una empresa a la lista de intermediarias y tiene avisos descartados por antigüedad que siguen publicados
+- **THEN** el sistema vuelve a calificar esos avisos en la corrida siguiente
+
+### Requirement: Repuntuar cuando cambia el criterio
+El sistema MUST volver a puntuar los avisos descartados por puntaje que siguen publicados cuando cambia el criterio de puntaje, igual que cuando cambia el perfil, y MUST NOT volver a puntuarlos mientras ninguno de los dos cambie.
+
+#### Scenario: Cambia el criterio de puntaje
+- **WHEN** el criterio de puntaje cambia entre dos corridas
+- **THEN** la corrida siguiente vuelve a puntuar los avisos descartados por puntaje que siguen dentro de la ventana

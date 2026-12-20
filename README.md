@@ -3,7 +3,7 @@
 Corre en tu PC (Windows) una vez por día, a las 09:00, y hace esto:
 1. Recolecta avisos de fuentes gratuitas, Indeed y la búsqueda pública de LinkedIn incluidos (solo califica los publicados en las últimas 36 hs: si un día no corre, al siguiente no se pierde nada).
 2. Filtra los que sirven para alguien remoto desde Buenos Aires.
-3. Los puntúa contra tu perfil. Los que quedan apenas arriba del umbral se confirman con un modelo mejor.
+3. Los puntúa contra tu perfil. Los que quedan cerca del umbral, por arriba o por abajo, se deciden con un modelo mejor.
 4. Prepara CV adaptado, respuestas a las preguntas reales del formulario, email y mensajes de LinkedIn (no gasta en avisos de más de 14 días).
 5. Envía con barandas.
 6. Te manda un digest diario.
@@ -119,6 +119,7 @@ LinkedIn viene prendido (`sources.linkedin: true`). El agente lee la **búsqueda
 
 - **Registro de empresas.** `companies.yaml` es la lista de portales (Greenhouse, Lever, Ashby) que el agente lee en cada corrida. Incluye empresas que contratan en Argentina o LATAM.
 - **Empresas que entran solas.** Si un aviso elegible aparece en otra fuente (LinkedIn, Get on Board, un agregador) y el mismo aviso está en el portal de la empresa, la empresa queda activa sin que la apruebes. El alta aparece en el resumen diario ("Empresas que sumé al registro") y vive en la base, no en `companies.yaml`. Si hay un portal con ese nombre pero sin el aviso, la empresa queda solo propuesta.
+- **Intermediarias.** Silver.dev, Hire Hangar, Truelogic, Coderio y Anyone AI publican puestos de otras empresas y los dejan abiertos durante meses. A esas no se les aplica ningún corte por antigüedad (`limits.no_age_limit_companies`): mientras el aviso esté en su portal, se califica.
 - **Primera lectura.** Durante los tres días siguientes al alta de una empresa, sus avisos se califican aunque tengan hasta 14 días (`limits.new_company_backlog_days`), no solo 36 hs.
 - **Títulos.** Cuatro familias: preventa, posventa y entrega, constructor de IA, y automatización e integraciones. Las listas están en `src/jobhunt/qualify/rules.py`.
 - **Idioma.** Los avisos escritos en portugués o que exigen portugués se descartan.

@@ -76,6 +76,22 @@ def test_lower_threshold_requalifies_without_llm(cfg, conn, profile):
 
 # ------------------------------------------------------------------ repuntuar
 
+def test_scoring_criteria_change_rescores(cfg, conn, profile, monkeypatch):
+    """El puntaje guarda con qué criterio se hizo: si el criterio cambia, lo descartado por puntaje se puntúa otra vez."""
+    jid = _add(conn)
+    qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=_scorer(50)))
+    assert _state(conn, jid)["state"] == "discarded"
+    monkeypatch.setattr("jobhunt.qualify.pipeline.SCORE_SYSTEM", "You are a precise technical recruiter. Score with new criteria.")
+    stats = qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=_scorer(80)))
+    assert stats["reconsidered"]["rescore_profile"] == 1 and _state(conn, jid)["state"] == "qualified"
+    reasons = [r[0] for r in conn.execute("SELECT reason FROM job_events WHERE job_id = ? AND to_state = 'new'", (jid,))]
+    assert any("criterio de puntaje" in (x or "") for x in reasons)
+    # Con el mismo criterio no se vuelve a gastar.
+    claude = _scorer(80)
+    qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=claude))
+    assert claude.calls == []
+
+
 def test_profile_change_rescores(cfg, conn, profile):
     jid = _add(conn)
     qualify_new_jobs(conn, cfg, profile, LLM(cfg, conn, client=_scorer(60)))

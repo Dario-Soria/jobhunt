@@ -14,9 +14,10 @@ from jobhunt.llm import LLM, BudgetExceeded, LLMRefusal, LLMUnavailable
 from jobhunt.profile import Profile
 from jobhunt.qualify.fulltext import MAX_FETCH_ATTEMPTS, MIN_DESC, fetch_description, needs_description
 from jobhunt.qualify.rules import apply_rules
-from jobhunt.qualify.scoring import classify_eligibility, score_job
+from jobhunt.qualify.scoring import SCORE_SYSTEM, classify_eligibility, score_job
 from jobhunt.qualify.segments import assign_segment
 from jobhunt.state import transition
+from jobhunt.text import norm_company
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,9 @@ DEFAULT_MAX_AGE_HOURS = 36   # solo se califican avisos publicados en las últim
 DEFAULT_BACKLOG_DAYS = 14    # ventana de antigüedad para los avisos de una empresa recién incorporada al registro
 NEW_COMPANY_DAYS = 3         # "recién incorporada": su alta tiene menos de N días
 DEFAULT_REVIEW_BAND = 8      # puntajes entre el umbral y umbral+N-1 se confirman con un modelo mejor antes de preparar
+DEFAULT_RESCUE_BAND = 10     # puntajes entre umbral-N y umbral-1 también: el modelo chico no descarta solo lo que quedó cerca
 # Descartes que hicieron las reglas solas (sin LLM): si las reglas cambian, se vuelven a mirar.
+_AGE_REASON = re.compile(r"^aviso publicado hace más de [\d.]+ hs$")   # el corte de la calificación, no el de preparar
 _RULE_REASON = re.compile(r"^(rol|seniority)$|^idioma: |^no elegible: ubicación \((?!LLM:)")
 
 
@@ -37,7 +40,8 @@ def _hash(text: str) -> str:
 
 
 def profile_hash(profile: Profile) -> str:
-    return _hash(profile.facts_text())
+    """Con qué se puntuó: los datos del perfil y el criterio. Si cambia cualquiera de los dos, se vuelve a puntuar."""
+    return _hash(profile.facts_text() + "\n" + SCORE_SYSTEM)
 
 
 def desc_hash(description: str | None) -> str:
@@ -80,6 +84,21 @@ def new_companies(conn: sqlite3.Connection, now: datetime | None = None) -> set[
 def in_first_read(job: dict, fresh: set[str], backlog_hours: float) -> bool:
     """Primera lectura de una empresa recién incorporada: sus avisos se califican aunque tengan hasta `backlog_hours`."""
     return job["company_norm"] in fresh and not is_too_old(job, backlog_hours)
+
+
+def evergreen_companies(cfg: Config) -> set[str]:
+    """Empresas a las que no se les corta por antigüedad: intermediarias que dejan los avisos abiertos durante meses,
+    así que la fecha de publicación no dice si el puesto sigue vigente (si lo cierran, sale de su portal)."""
+    return {norm_company(n) for n in (cfg.get("limits.no_age_limit_companies") or []) if n}
+
+
+def within_age(job: dict, max_age_hours: float, fresh: set[str] = frozenset(), backlog_hours: float = 0,
+               evergreen: set[str] = frozenset()) -> bool:
+    """True si el aviso se califica: es reciente, es de una empresa sin corte por antigüedad, o entra en la
+    primera lectura de una empresa recién incorporada."""
+    if not is_too_old(job, max_age_hours) or job["company_norm"] in evergreen:
+        return True
+    return bool(fresh) and in_first_read(job, fresh, backlog_hours)
 
 
 def register_from_board(conn: sqlite3.Connection, http, job: dict) -> tuple[str, bool]:
@@ -134,24 +153,29 @@ def recheck_qualified(conn: sqlite3.Connection) -> int:
     return n
 
 
-def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: int, max_age_hours: float = 0) -> dict:
+def reconsider_discarded(conn: sqlite3.Connection, profile: Profile, min_score: int, max_age_hours: float = 0,
+                         fresh: set[str] = frozenset(), backlog_hours: float = 0, evergreen: set[str] = frozenset()) -> dict:
     """Vuelve a mirar los descartados que siguen publicados, sin gastar LLM en esta etapa:
     - puntuados con nota que hoy alcanza el umbral (el umbral bajó) -> calificados;
-    - puntuados con otro perfil u otra versión del aviso -> 'new', para puntuarlos de nuevo;
-    - descartados por las reglas solas que con las reglas de hoy pasan -> 'new'."""
-    out = {"threshold": 0, "rescore_profile": 0, "rescore_description": 0, "rules": 0}
+    - puntuados con otro perfil, otro criterio de puntaje u otra versión del aviso -> 'new', para puntuarlos de nuevo;
+    - descartados por las reglas solas que con las reglas de hoy pasan -> 'new';
+    - descartados por antigüedad que hoy ya no se cortan (la empresa pasó a no tener corte) -> 'new'."""
+    out = {"threshold": 0, "rescore_profile": 0, "rescore_description": 0, "rules": 0, "age": 0}
     since = (datetime.now(timezone.utc) - timedelta(days=RECONSIDER_DAYS)).isoformat()
     current = profile_hash(profile)
     rows = conn.execute(
         """SELECT j.*, s.score, s.profile_hash, s.desc_hash FROM jobs j LEFT JOIN scores s ON s.job_id = j.id
            WHERE j.state = 'discarded' AND j.last_seen >= ?""", (since,)).fetchall()
     for r in rows:
-        if is_too_old(dict(r), max_age_hours):
+        if not within_age(dict(r), max_age_hours, fresh, backlog_hours, evergreen):
             continue   # fuera de la ventana de avisos recientes: no se vuelve a mirar
         reason = r["state_reason"] or ""
-        if reason.startswith("puntaje ") and r["score"] is not None:
+        if _AGE_REASON.search(reason):
+            transition(conn, r["id"], "new", "se vuelve a calificar: ya no se corta por antigüedad")
+            out["age"] += 1
+        elif reason.startswith("puntaje ") and r["score"] is not None:
             if r["profile_hash"] and r["profile_hash"] != current:
-                transition(conn, r["id"], "new", "se vuelve a puntuar: cambió el perfil")
+                transition(conn, r["id"], "new", "se vuelve a puntuar: cambió el perfil o el criterio de puntaje")
                 out["rescore_profile"] += 1
             elif r["desc_hash"] and r["desc_hash"] != desc_hash(r["description"]):
                 transition(conn, r["id"], "new", "se vuelve a puntuar: cambió el aviso")
@@ -207,15 +231,18 @@ def _ensure_description(conn: sqlite3.Connection, http, job: dict, extra: dict) 
 def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None, http=None) -> dict:
     stats = {"rules_discarded": 0, "pending_llm": 0, "scored": 0, "qualified": 0, "below_threshold": 0,
              "proposed_companies": 0, "auto_companies": 0, "llm_errors": 0, "no_description": 0, "reviewed": 0, "review_dropped": 0,
+             "review_rescued": 0,
              "discard_reasons": {}}
     stats["rechecked_discarded"] = recheck_qualified(conn)
     min_score = int(cfg.get("thresholds.min_score", DEFAULT_MIN_SCORE))
     review_band = int(cfg.get("thresholds.review_band", DEFAULT_REVIEW_BAND) or 0)
+    rescue_band = int(cfg.get("thresholds.rescue_band", DEFAULT_RESCUE_BAND) or 0)
     max_age = float(cfg.get("limits.max_post_age_hours", DEFAULT_MAX_AGE_HOURS) or 0)
     backlog = float(cfg.get("limits.new_company_backlog_days", DEFAULT_BACKLOG_DAYS) or 0) * 24
     fresh = new_companies(conn) if max_age and backlog > max_age else set()
     stats["too_old"] = 0
-    stats["reconsidered"] = reconsider_discarded(conn, profile, min_score, max_age)
+    evergreen = evergreen_companies(cfg)
+    stats["reconsidered"] = reconsider_discarded(conn, profile, min_score, max_age, fresh, backlog, evergreen)
     stats["qualified"] += stats["reconsidered"]["threshold"]
     p_hash = profile_hash(profile)
     llm_ok = llm is not None and llm.available()
@@ -223,7 +250,7 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
 
     jobs = [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE state = 'new' ORDER BY id")]
     for job in jobs:
-        if is_too_old(job, max_age) and not in_first_read(job, fresh, backlog):
+        if not within_age(job, max_age, fresh, backlog, evergreen):
             # Se descarta antes de las reglas y del LLM: no se gasta nada en avisos viejos.
             transition(conn, job["id"], "discarded", f"aviso publicado hace más de {max_age:g} hs")
             stats["too_old"] += 1
@@ -289,14 +316,17 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
             extra = loads(job["extra"], {})
             sc = score_job(llm, profile, job)
             model = llm.small
-            if review_band and min_score <= sc["score"] < min_score + review_band:
-                # Apenas arriba del umbral: preparar cuesta ~USD 0.30, una segunda opinión ~USD 0.02.
-                first = sc["score"]
+            first = sc["score"]
+            if ((review_band and min_score <= first < min_score + review_band)
+                    or (rescue_band and min_score - rescue_band <= first < min_score)):
+                # Cerca del umbral, de cualquiera de los dos lados, decide un modelo mejor. Arriba: preparar cuesta
+                # ~USD 0.30 y una segunda opinión ~USD 0.02. Abajo: el modelo chico no descarta solo un aviso dudoso.
                 sc = score_job(llm, profile, job, tier="medium")
                 model = llm.medium
                 sc["justification"] = f"{sc['justification']} [segunda opinión: {sc['score']}; el modelo chico le dio {first}]"
                 stats["reviewed"] += 1
-                stats["review_dropped"] += int(sc["score"] < min_score)
+                stats["review_dropped"] += int(first >= min_score > sc["score"])
+                stats["review_rescued"] += int(first < min_score <= sc["score"])
         except BudgetExceeded:
             budget_hit = True
             stats["pending_llm"] += 1

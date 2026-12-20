@@ -59,3 +59,13 @@ Ver proposal.md para el motivo. Lo que condiciona el diseño:
 ## Migration Plan
 
 Sin migración de esquema: `companies.status` y `companies.origin` son texto libre. Al fusionar, la primera corrida siembra las empresas nuevas y califica su primera lectura. Para volver atrás: `sources.linkedin: false` y quitar las entradas sembradas de `companies.yaml`.
+
+## Ajustes después de la primera corrida real
+
+**D11. El criterio de puntaje iguala las cuatro familias.** La instrucción del puntaje pedía pesar el trato con clientes y la preventa. Con los títulos ampliados a las familias C y D, eso le restaba puntos a los roles de constructor de IA por "no ser preventa" (Mobile First – Software Engineer, Agentic Squad: 62; Fuse – Forward Deployed Engineer: 52). La instrucción ahora nombra las cuatro familias como igual de objetivo y pide revisar los datos del candidato antes de anotar un faltante.
+
+**D12. Segunda opinión por debajo del umbral.** El modelo chico puntúa en escalones (62, 72) y un 62 se descartaba sin revisión. `thresholds.rescue_band` (10) manda al modelo mediano los puntajes de 60 a 69; decide el segundo puntaje. En la primera corrida hubo 6 avisos en esa banda sobre 67 puntuados: unos USD 0,12 por corrida.
+
+**D13. Intermediarias sin corte por antigüedad.** Silver.dev, Hire Hangar, Truelogic, Coderio y Anyone AI publican puestos de terceros y los dejan abiertos durante meses: 29 de los 39 avisos de Silver.dev se descartaron por viejos sin puntuarse. `limits.no_age_limit_companies` las exime del corte al calificar y al preparar. Que el puesto sigue vigente lo dice su presencia en el portal, no la fecha. Costo de la primera pasada: unos 176 avisos pasan las reglas, alrededor de USD 0,25 de puntaje.
+
+**D14. El criterio forma parte de la huella del puntaje.** `scores.profile_hash` pasa a cubrir los datos del perfil y el texto del criterio. Un cambio de criterio hace que los descartados por puntaje que siguen en ventana se vuelvan a puntuar una vez, sin tocar los ya calificados, preparados o enviados.

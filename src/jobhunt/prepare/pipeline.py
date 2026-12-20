@@ -184,7 +184,7 @@ def resolve_before_preparing(conn: sqlite3.Connection, http: Optional[Http], job
 
 def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: Optional[LLM], http: Http) -> dict:
     from jobhunt.deliver.gate import recent_company_contact
-    from jobhunt.qualify.pipeline import is_too_old
+    from jobhunt.qualify.pipeline import evergreen_companies, is_too_old
 
     stats = {"prepared": 0, "manual": 0, "skipped_no_llm": 0, "errors": 0, "waiting_cooldown": 0, "too_old": 0,
              "discarded_location": 0}
@@ -193,9 +193,10 @@ def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, l
     # Preparar cuesta ~USD 0.30 por aviso: no se gasta en avisos viejos (pueden haber quedado calificados de antes,
     # o esperando que pase el plazo entre contactos con la misma empresa).
     max_days = float(cfg.get("limits.max_prepare_age_days", DEFAULT_MAX_PREPARE_AGE_DAYS) or 0)
+    evergreen = evergreen_companies(cfg)      # intermediarias: sus avisos siguen abiertos aunque sean viejos
     fresh = []
     for j in jobs:
-        if is_too_old(j, max_days * 24):
+        if is_too_old(j, max_days * 24) and j["company_norm"] not in evergreen:
             transition(conn, j["id"], "discarded", f"aviso publicado hace más de {max_days:g} días: no se prepara")
             stats["too_old"] += 1
         else:
