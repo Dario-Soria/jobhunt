@@ -261,6 +261,7 @@ def geo_check(location: str, remote: Optional[bool], description: str, extra: di
         return "not_eligible", "restringido a Estados Unidos (según la descripción)"
     if source == "weworkremotely" and re.fullmatch(r"\s*anywhere in the world\s*", loc, re.I):
         # WWR pone "Anywhere in the World" por defecto, también en avisos que son solo para EE. UU. o Europa.
+        # La fuente ya no se lee (cobra por postular), pero sus avisos viejos siguen en la base y se vuelven a mirar.
         if LATAM_MENTION.search(desc):
             return "eligible", "la descripción menciona Argentina/LATAM"
         return "ambiguous", "WWR dice 'Anywhere in the World' (no es confiable)"

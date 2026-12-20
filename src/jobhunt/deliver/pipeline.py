@@ -28,6 +28,9 @@ from jobhunt.state import transition
 
 log = logging.getLogger("jobhunt")
 
+# Sitios que cobran al candidato por postular. Si el aviso no está también en el portal de la empresa, se descarta.
+PAID_TO_APPLY = {"weworkremotely": "We Work Remotely cobra por postular (WWR Pro)"}
+
 
 def _material(conn, job_id: int, kind: str) -> Optional[dict]:
     r = conn.execute("SELECT * FROM materials WHERE job_id = ? AND kind = ? ORDER BY id DESC LIMIT 1", (job_id, kind)).fetchone()
@@ -64,6 +67,10 @@ def deliver_ats(conn, cfg: Config, profile: Profile, llm: Optional[LLM], job: di
             ats, link = res.ats, res.apply_url
         else:
             extra_reason = f" — {res.reason}"
+    if ats in PAID_TO_APPLY:
+        # Avisos que quedaron en la base de una fuente que se dejó de leer: no se manda a nadie a un sitio de pago.
+        transition(conn, job["id"], "discarded", f"{PAID_TO_APPLY[ats]}{extra_reason}"[:300])
+        return "discarded"
     if ats not in SUPPORTED_ATS:
         reason = {"linkedin": "solo acepta Easy Apply de LinkedIn",
                   "indeed": "se postula dentro de Indeed (con tu cuenta de Indeed)"}.get(ats, f"ATS sin adaptador ({ats or 'desconocido'})")

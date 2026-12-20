@@ -80,7 +80,7 @@ sources:
   getonbrd: true
   himalayas: true
   remoteok: false               # su API llega con ~24 hs de atraso: con max_post_age_hours casi todo llega viejo, y nunca dio un aviso útil
-  weworkremotely: true
+  weworkremotely: false         # de pago: para postular pide WWR Pro (USD 14,95/mes, compromiso de 12 meses). Se sacó el adaptador
   getro: true
   indeed: true                 # vía JobSpy (no oficial, sin login); ver bloque indeed más abajo
   linkedin: true               # búsqueda pública vía JobSpy (no oficial, sin cuenta); ver bloque linkedin más abajo

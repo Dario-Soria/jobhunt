@@ -7,7 +7,7 @@ Dario busca un puesto remoto desde Buenos Aires como AI Solutions Engineer / For
 ## What Changes
 
 - Nuevo agente local (PC Windows, ejecución programada 1–2 veces por día) con un pipeline en Python y estado en SQLite.
-- Recolección periódica de avisos solo desde fuentes gratuitas: APIs públicas de ATS (Greenhouse, Lever, Ashby) sobre una lista curada de empresas, HN "Who is hiring?", YC Jobs, boards de portfolio de VCs (Getro), Get on Board, Himalayas, RemoteOK, We Work Remotely y aijobs.net.
+- Recolección periódica de avisos solo desde fuentes gratuitas: APIs públicas de ATS (Greenhouse, Lever, Ashby) sobre una lista curada de empresas, HN "Who is hiring?", YC Jobs, boards de portfolio de VCs (Getro), Get on Board, Himalayas, RemoteOK y aijobs.net.
 - Priorización por segmentos confirmados: (1) plataformas de AI agents para CX, (2) Voice AI, (3) automatización agéntica / iPaaS, (4) startups YC/seed con roles "founding SE/FDE", (5) part-time / contrato en USD.
 - Filtros duros de elegibilidad (LATAM / Argentina / Americas / anywhere o zona horaria compatible con EE. UU.; fuera US-only o con visa) y scoring con LLM contra el perfil del candidato.
 - Preparación automática por oportunidad: CV adaptado, respuestas de ATS, email a quien contrata/fundador y borrador de mensaje de LinkedIn, siempre derivados de datos reales del CV/LinkedIn.

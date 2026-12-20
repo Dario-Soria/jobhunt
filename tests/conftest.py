@@ -64,7 +64,6 @@ ROUTES: list[tuple[str, str, str]] = [
     ("getonbrd.com/api/v0/search/jobs", "getonbrd.json", "application/json"),
     ("himalayas.app/jobs/api/search", "himalayas.json", "application/json"),
     ("remoteok.com/api", "remoteok.json", "application/json"),
-    ("weworkremotely.com/remote-jobs.rss", "wwr.rss", "application/rss+xml"),
     ("ycombinator.com/jobs/role/", "yc_sales.html", "text/html"),
     ("jobs.drivecapital.com/jobs", "getro_drive.html", "text/html"),
 ]

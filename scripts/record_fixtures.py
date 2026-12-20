@@ -7,7 +7,6 @@ from __future__ import annotations
 import html
 import json
 import re
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import httpx
@@ -46,13 +45,6 @@ def main() -> None:
 
     rok = c.get("https://remoteok.com/api").json()[:6]
     (OUT / "remoteok.json").write_text(json.dumps(rok), encoding="utf-8")
-
-    rss = c.get("https://weworkremotely.com/remote-jobs.rss").text
-    root = ET.fromstring(rss.encode("utf-8"))
-    channel = root.find("channel")
-    for it in channel.findall("item")[5:]:
-        channel.remove(it)
-    (OUT / "wwr.rss").write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
 
     page = c.get("https://www.ycombinator.com/jobs/role/sales/remote").text
     data = json.loads(html.unescape(re.search(r'data-page="([^"]+)"', page).group(1)))
