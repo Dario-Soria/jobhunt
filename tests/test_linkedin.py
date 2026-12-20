@@ -142,6 +142,28 @@ def test_next_run_starts_at_the_search_that_was_rate_limited(cfg, http, linkedin
     assert not ctx.errors
 
 
+def test_search_cut_short_with_results_is_not_repeated(cfg, http, linkedin_api):
+    """LinkedIn deja pasar la primera página y corta en la segunda: la búsqueda trajo avisos, así que la
+    corrida siguiente arranca por la próxima. Si la repitiera, nunca se llegaría a los otros términos."""
+    calls, set_responder = linkedin_api
+    queries = ["solutions engineer", "preventa", "sales engineer"]
+    # Una página llena (10 avisos) hace que JobSpy pida la siguiente: ahí LinkedIn corta.
+    full = PAGE + "\n" + "\n".join(card(str(4100 + i), "Consultor SAP HCM", "ADP", "Argentina") for i in range(3))
+    set_responder(lambda call: FakeResponse(429) if int(call["params"].get("start") or 0) else FakeResponse(200, full))
+    ctx = make_ctx(cfg, http, queries=queries, results_per_query=30)
+    src = LinkedInSource()
+    jobs = src.fetch(ctx)
+    assert len(jobs) == 4 and len(calls) == 2                      # página 1 y el 429 de la página 2
+    assert {c["params"]["keywords"] for c in calls} == {"solutions engineer"}
+    assert "quedó incompleta" in ctx.errors[0] and "no se hicieron 2 más" in ctx.errors[0]
+    assert "arranca por la siguiente" in ctx.errors[0] and src.last_stats["rate_limited"]
+    assert read_cursor(ctx.cfg.data_dir / "linkedin_cursor.json") == 1
+    calls.clear()
+    LinkedInSource().fetch(make_ctx(cfg, http, queries=queries, results_per_query=30))
+    assert calls[0]["params"]["keywords"] == "preventa"
+    assert read_cursor(ctx.cfg.data_dir / "linkedin_cursor.json") == 2
+
+
 def test_rate_limit_stops_the_source_and_keeps_what_it_got(cfg, http, linkedin_api):
     calls, set_responder = linkedin_api
     set_responder(lambda call: FakeResponse(429) if len(calls) >= 2 else FakeResponse(200, PAGE))
@@ -151,7 +173,7 @@ def test_rate_limit_stops_the_source_and_keeps_what_it_got(cfg, http, linkedin_a
     assert len(jobs) == 4                    # lo de la primera búsqueda se conserva
     assert len(calls) == 2                   # después del 429 no se le pide nada más a LinkedIn
     assert len(ctx.errors) == 1 and "limitó el ritmo" in ctx.errors[0] and "429" in ctx.errors[0]
-    assert "no se hicieron 2 búsquedas" in ctx.errors[0] and src.last_stats["rate_limited"]
+    assert "no se hicieron 3 búsquedas" in ctx.errors[0] and src.last_stats["rate_limited"]
 
 
 def test_blocked_from_the_start_is_an_error_not_an_empty_result(cfg, http, linkedin_api):

@@ -28,6 +28,14 @@ El sistema MUST limitar la cantidad de búsquedas de LinkedIn por corrida a un t
 - **WHEN** LinkedIn responde con límite de ritmo o bloqueo en una búsqueda
 - **THEN** el sistema no hace más búsquedas en LinkedIn en esa corrida, conserva los avisos ya obtenidos y el error aparece en el resumen diario
 
+#### Scenario: LinkedIn corta una búsqueda que ya trajo avisos
+- **WHEN** LinkedIn limita el ritmo en una búsqueda después de haber devuelto avisos de ella
+- **THEN** el sistema conserva esos avisos y la corrida siguiente arranca por la búsqueda siguiente, sin repetir esa
+
+#### Scenario: LinkedIn corta una búsqueda que no trajo nada
+- **WHEN** LinkedIn limita el ritmo en una búsqueda sin haber devuelto ningún aviso de ella
+- **THEN** la corrida siguiente arranca por esa misma búsqueda
+
 #### Scenario: Ninguna búsqueda funciona
 - **WHEN** fallan todas las búsquedas de LinkedIn de la corrida
 - **THEN** la fuente queda registrada con error (no como "0 avisos") y el error aparece en el resumen diario

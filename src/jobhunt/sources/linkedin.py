@@ -164,9 +164,16 @@ class LinkedInSource(Source):
                 first = str(err).splitlines()[0][:200]
                 if RATE_LIMITED.search(first):
                     limited = True
-                    done = calls - 1        # esta quedó sin hacer: la próxima corrida arranca por ella
-                    errors.append(f"{label}: LinkedIn limitó el ritmo ({first}); no se hicieron "
-                                  f"{len(todo) - calls} búsquedas de esta corrida (la próxima arranca por esta)")
+                    left = len(todo) - calls
+                    if posts:
+                        # Cortó a mitad de la búsqueda pero trajo avisos: se da por hecha. Si se repitiera
+                        # y LinkedIn deja pasar una sola página por corrida, nunca se llegaría a las demás.
+                        errors.append(f"{label}: LinkedIn limitó el ritmo ({first}); esta búsqueda quedó incompleta "
+                                      f"y no se hicieron {left} más de esta corrida (la próxima arranca por la siguiente)")
+                    else:
+                        done = calls - 1        # no trajo nada: la próxima corrida arranca por ella
+                        errors.append(f"{label}: LinkedIn limitó el ritmo ({first}); no se hicieron "
+                                      f"{left + 1} búsquedas de esta corrida (la próxima arranca por esta)")
                     break
                 errors.append(f"{label}: {first}")
         write_cursor(cursor_file, (start + done) % len(pairs))
