@@ -44,10 +44,13 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
             preview = "\n".join(f"{k}: {v}" for k, v in list(p["fields"].items())[:25])
         d["preview"] = (f"Asunto: {p['subject']}\n\n" if p.get("subject") else "") + preview[:3000]
 
+    # Solo lo que entró a la cola desde el mail anterior: lo de pasadas viejas que quedó sin hacer no se repite
+    # (sigue en la página de pendientes y en `jobhunt queue`).
     manual = q(
         """SELECT m.*, j.company, j.title, j.segment, COALESCE(s.score, '') AS score FROM manual_queue m
            JOIN jobs j ON j.id = m.job_id LEFT JOIN scores s ON s.job_id = j.id
-           WHERE m.resolved = 0 AND j.state != 'closed'"""
+           WHERE m.resolved = 0 AND j.state != 'closed' AND m.created_at >= ?""",
+        (since,),
     )
     manual.sort(key=lambda m: priority_key(m["segment"], m["score"] if isinstance(m["score"], int) else 0))
 
@@ -109,7 +112,7 @@ def to_text(data: dict) -> str:
     lines = [data["subject"], ""]
     for r in data["replies"]:
         lines.append(f"RESPUESTA: {r['company']} — {r['title']} {r['url']}")
-    lines.append(f"Cola manual: {len(data['manual'])}")
+    lines.append(f"Para hacer a mano (de esta pasada): {len(data['manual'])}")
     for m in data["manual"]:
         lines.append(f"  #{m['id']} {m['company']} — {m['title']} [{m['reason']}] {m['link']}")
     lines.append(f"Calificadas nuevas: {len(data['qualified'])}")
