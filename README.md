@@ -1,7 +1,7 @@
 # jobhunt — agente local de búsqueda de trabajo
 
 Corre en tu PC (Windows) una vez por día, a las 09:00, y hace esto:
-1. Recolecta avisos de fuentes gratuitas, Indeed incluido (solo califica los publicados en las últimas 36 hs: si un día no corre, al siguiente no se pierde nada).
+1. Recolecta avisos de fuentes gratuitas, Indeed y la búsqueda pública de LinkedIn incluidos (solo califica los publicados en las últimas 36 hs: si un día no corre, al siguiente no se pierde nada).
 2. Filtra los que sirven para alguien remoto desde Buenos Aires.
 3. Los puntúa contra tu perfil. Los que quedan apenas arriba del umbral se confirman con un modelo mejor.
 4. Prepara CV adaptado, respuestas a las preguntas reales del formulario, email y mensajes de LinkedIn (no gasta en avisos de más de 14 días).
@@ -106,6 +106,24 @@ Indeed viene prendido (`sources.indeed: true`). Se lee con [JobSpy](https://gith
 - **No es oficial.** Indeed cerró su API pública de búsqueda. Si Indeed cambia la suya o bloquea las consultas, la fuente falla y el error aparece en el resumen diario por mail ("Fuente con error: indeed"). Suele arreglarse actualizando JobSpy.
 - **Cómo se postula.** Si el aviso manda al sitio de la empresa, el agente lo trata como cualquier otro: si es Greenhouse, Lever o Ashby, lo llena solo. Si se postula dentro de Indeed ("Postularse con Indeed"), primero busca el mismo aviso en el portal de la empresa. Si no lo encuentra, va a la cola manual con el CV y las respuestas listos, para que lo mandes vos con tu cuenta de Indeed. El agente nunca inicia sesión en Indeed.
 
+### 8. LinkedIn (no hace falta configurar nada)
+
+LinkedIn viene prendido (`sources.linkedin: true`). El agente lee la **búsqueda pública de empleos**, la que se ve sin iniciar sesión, también con [JobSpy](https://github.com/speedyapply/JobSpy). **No usa tu cuenta, tu sesión ni tus cookies**, y no hay que darle ninguna credencial.
+
+- **Qué busca.** Cada término de `linkedin.queries` en Argentina, de las últimas 48 hs. La búsqueda de LinkedIn trae de todo, así que solo se guardan los avisos cuyo título es de rol objetivo o adyacente.
+- **Tope por corrida.** LinkedIn frena a los pocos pedidos seguidos. Por eso hay un máximo de búsquedas por corrida (`linkedin.max_queries_per_run`, 12). Si configurás más términos, se van rotando entre corridas.
+- **No es oficial.** Si LinkedIn limita el ritmo, el agente deja de pedirle en esa corrida, se queda con lo que ya trajo y el aviso sale en el resumen diario. Si directamente no responde, la fuente queda con error ("Fuente con error: linkedin"). Para apagarla: `sources.linkedin: false`.
+- **Cómo se postula.** El agente busca el mismo aviso en el portal de la empresa (Greenhouse, Lever o Ashby) y, si está, lo llena ahí. Si no, va a la cola manual con el CV y las respuestas listos. Easy Apply, mensajes e invitaciones siguen siendo siempre manuales: el agente nunca entra a LinkedIn con tu cuenta.
+
+### 9. Qué empresas lee y qué avisos deja pasar
+
+- **Registro de empresas.** `companies.yaml` es la lista de portales (Greenhouse, Lever, Ashby) que el agente lee en cada corrida. Incluye empresas que contratan en Argentina o LATAM.
+- **Empresas que entran solas.** Si un aviso elegible aparece en otra fuente (LinkedIn, Get on Board, un agregador) y el mismo aviso está en el portal de la empresa, la empresa queda activa sin que la apruebes. El alta aparece en el resumen diario ("Empresas que sumé al registro") y vive en la base, no en `companies.yaml`. Si hay un portal con ese nombre pero sin el aviso, la empresa queda solo propuesta.
+- **Primera lectura.** Durante los tres días siguientes al alta de una empresa, sus avisos se califican aunque tengan hasta 14 días (`limits.new_company_backlog_days`), no solo 36 hs.
+- **Títulos.** Cuatro familias: preventa, posventa y entrega, constructor de IA, y automatización e integraciones. Las listas están en `src/jobhunt/qualify/rules.py`.
+- **Idioma.** Los avisos escritos en portugués o que exigen portugués se descartan.
+- **Ubicación.** Remoto para Argentina, o presencial/híbrido solo en CABA y provincia de Buenos Aires. Presencial o híbrido en otra provincia se descarta.
+
 ## Uso diario
 
 | Comando | Qué hace |
@@ -114,8 +132,9 @@ Indeed viene prendido (`sources.indeed: true`). Se lee con [JobSpy](https://gith
 | `jobhunt run --stages collect,qualify,digest` | Solo radar, sin preparar ni enviar |
 | `jobhunt status` | Estado del pipeline y mejores oportunidades |
 | `jobhunt queue` / `jobhunt queue done 12` | Cola manual / marcar resuelto |
-| `jobhunt companies list` | Registro de empresas (activas y propuestas) |
+| `jobhunt companies list` | Registro de empresas (activas y propuestas; `active*` = entró sola) |
 | `jobhunt companies approve "Nombre"` | Aprueba una empresa propuesta (detecta su ATS) |
+| `jobhunt companies reject "Nombre"` | Saca una empresa del registro (también una que entró sola) |
 | `jobhunt stop` / `jobhunt resume` | Interruptor de emergencia: frena todo envío |
 
 (`jobhunt` = `.\.venv\Scripts\python -m jobhunt`.)

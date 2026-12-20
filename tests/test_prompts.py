@@ -23,3 +23,10 @@ def test_judge_prompt_flags_present_tense_for_former_roles(cfg, conn, profile):
 
 def test_profile_facts_carry_end_dates(profile):
     assert any("Mar 2025 - Nov 2026" in f for f in profile.facts())
+
+
+def test_eligibility_prompt_accepts_onsite_only_in_buenos_aires():
+    from jobhunt.qualify.scoring import ELIGIBILITY_SYSTEM
+
+    assert "on-site/hybrid anywhere other than the City of Buenos Aires or Buenos Aires Province" in ELIGIBILITY_SYSTEM
+    assert "another Argentine province" in ELIGIBILITY_SYSTEM

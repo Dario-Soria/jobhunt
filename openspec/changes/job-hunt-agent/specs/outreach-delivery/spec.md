@@ -121,7 +121,7 @@ El sistema SHALL enviar cada email aprobado de forma individual desde la cuenta 
 - **THEN** el sistema lo envía desde la cuenta del candidato y guarda el hilo asociado a la oportunidad
 
 ### Requirement: LinkedIn fuera de la automatización
-El sistema MUST NOT realizar ninguna acción automatizada en LinkedIn: ni navegar, ni enviar mensajes o invitaciones, ni postular.
+El sistema MUST NOT realizar ninguna acción automatizada en LinkedIn con la cuenta o la sesión del candidato: ni navegar, ni enviar mensajes o invitaciones, ni postular. Leer la búsqueda pública de avisos sin iniciar sesión no usa la cuenta y se rige por `job-discovery`.
 
 #### Scenario: Aviso que solo acepta Easy Apply
 - **WHEN** la única vía de postulación es Easy Apply de LinkedIn

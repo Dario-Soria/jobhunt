@@ -25,9 +25,11 @@ DEFAULT_MIN_SCORE = 70
 RECONSIDER_DAYS = 14   # solo se revisan descartados que alguna fuente mostró en estas dos semanas (siguen abiertos)
 DEFAULT_MAX_AGE_HOURS = 36   # solo se califican avisos publicados en las últimas N horas (0 = sin límite). Más de 24:
                              # si un día no corre la tarea, lo publicado ese día se califica al siguiente
+DEFAULT_BACKLOG_DAYS = 14    # ventana de antigüedad para los avisos de una empresa recién incorporada al registro
+NEW_COMPANY_DAYS = 3         # "recién incorporada": su alta tiene menos de N días
 DEFAULT_REVIEW_BAND = 8      # puntajes entre el umbral y umbral+N-1 se confirman con un modelo mejor antes de preparar
 # Descartes que hicieron las reglas solas (sin LLM): si las reglas cambian, se vuelven a mirar.
-_RULE_REASON = re.compile(r"^(rol|seniority)$|^no elegible: ubicación \((?!LLM:)")
+_RULE_REASON = re.compile(r"^(rol|seniority)$|^idioma: |^no elegible: ubicación \((?!LLM:)")
 
 
 def _hash(text: str) -> str:
@@ -66,6 +68,38 @@ def is_too_old(job: dict, max_age_hours: float, now: datetime | None = None) -> 
         return False
     age = post_age_hours(job, now)
     return age is not None and age > max_age_hours
+
+
+def new_companies(conn: sqlite3.Connection, now: datetime | None = None) -> set[str]:
+    """Empresas activas incorporadas al registro en los últimos días (sembradas o dadas de alta solas)."""
+    since = ((now or datetime.now(timezone.utc)) - timedelta(days=NEW_COMPANY_DAYS)).replace(microsecond=0).isoformat()
+    return {r["norm_name"] for r in conn.execute(
+        "SELECT norm_name FROM companies WHERE status = 'active' AND created_at >= ?", (since,))}
+
+
+def in_first_read(job: dict, fresh: set[str], backlog_hours: float) -> bool:
+    """Primera lectura de una empresa recién incorporada: sus avisos se califican aunque tengan hasta `backlog_hours`."""
+    return job["company_norm"] in fresh and not is_too_old(job, backlog_hours)
+
+
+def register_from_board(conn: sqlite3.Connection, http, job: dict) -> tuple[str, bool]:
+    """Aviso elegible visto fuera del portal de la empresa, de una empresa que no está en el registro: si el mismo
+    aviso está en su portal Greenhouse/Lever/Ashby, la empresa entra sola al registro y el aviso pasa a apuntar al
+    portal (spec job-discovery). Devuelve (motivo para descartar el aviso o "", hubo alta)."""
+    from jobhunt.deliver.resolve import SUPPORTED, resolve_to_company_ats, resolved_location_problem
+
+    if http is None or (job.get("ats") or "") in SUPPORTED or not job.get("company_norm"):
+        return "", False
+    if conn.execute("SELECT 1 FROM companies WHERE norm_name = ?", (job["company_norm"],)).fetchone():
+        return "", False        # ya se sabe de ella: activa, propuesta, rechazada o sin portal
+    try:
+        res = resolve_to_company_ats(conn, http, job)
+    except Exception as e:      # red: no cambia nada; al preparar el aviso se vuelve a buscar el portal
+        log.info("no pude buscar el portal de %s: %s", job["company"], e)
+        return "", False
+    if res.status == "resolved":
+        job.update(dict(conn.execute("SELECT ats, apply_url, extra FROM jobs WHERE id = ?", (job["id"],)).fetchone()))
+    return resolved_location_problem(res), res.registered
 
 
 def _company_segment(conn: sqlite3.Connection, company_norm: str):
@@ -172,12 +206,14 @@ def _ensure_description(conn: sqlite3.Connection, http, job: dict, extra: dict) 
 
 def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM | None, http=None) -> dict:
     stats = {"rules_discarded": 0, "pending_llm": 0, "scored": 0, "qualified": 0, "below_threshold": 0,
-             "proposed_companies": 0, "llm_errors": 0, "no_description": 0, "reviewed": 0, "review_dropped": 0,
+             "proposed_companies": 0, "auto_companies": 0, "llm_errors": 0, "no_description": 0, "reviewed": 0, "review_dropped": 0,
              "discard_reasons": {}}
     stats["rechecked_discarded"] = recheck_qualified(conn)
     min_score = int(cfg.get("thresholds.min_score", DEFAULT_MIN_SCORE))
     review_band = int(cfg.get("thresholds.review_band", DEFAULT_REVIEW_BAND) or 0)
     max_age = float(cfg.get("limits.max_post_age_hours", DEFAULT_MAX_AGE_HOURS) or 0)
+    backlog = float(cfg.get("limits.new_company_backlog_days", DEFAULT_BACKLOG_DAYS) or 0) * 24
+    fresh = new_companies(conn) if max_age and backlog > max_age else set()
     stats["too_old"] = 0
     stats["reconsidered"] = reconsider_discarded(conn, profile, min_score, max_age)
     stats["qualified"] += stats["reconsidered"]["threshold"]
@@ -187,7 +223,7 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
 
     jobs = [dict(r) for r in conn.execute("SELECT * FROM jobs WHERE state = 'new' ORDER BY id")]
     for job in jobs:
-        if is_too_old(job, max_age):
+        if is_too_old(job, max_age) and not in_first_read(job, fresh, backlog):
             # Se descarta antes de las reglas y del LLM: no se gasta nada en avisos viejos.
             transition(conn, job["id"], "discarded", f"aviso publicado hace más de {max_age:g} hs")
             stats["too_old"] += 1
@@ -242,6 +278,15 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
                     transition(conn, job["id"], "discarded", f"no elegible: ubicación (LLM: {el['reason']})")
                     stats["rules_discarded"] += 1
                     continue
+            # Elegible por ubicación: si la empresa no está en el registro, se busca el aviso en su portal.
+            job["extra"] = dumps(extra)      # lo que esta corrida ya anotó (texto completo, elegibilidad)
+            problem, added = register_from_board(conn, http, job)
+            stats["auto_companies"] += int(added)
+            if problem:
+                transition(conn, job["id"], "discarded", problem[:300])
+                stats["rules_discarded"] += 1
+                continue
+            extra = loads(job["extra"], {})
             sc = score_job(llm, profile, job)
             model = llm.small
             if review_band and min_score <= sc["score"] < min_score + review_band:
@@ -280,7 +325,7 @@ def qualify_new_jobs(conn: sqlite3.Connection, cfg: Config, profile: Profile, ll
         if sc["score"] >= min_score:
             transition(conn, job["id"], "qualified", f"puntaje {sc['score']}")
             stats["qualified"] += 1
-            if job["primary_source"] in PROPOSABLE_SOURCES and comp_status is None:
+            if job["primary_source"] in PROPOSABLE_SOURCES and comp_status in (None, "unlisted"):
                 if propose_company(conn, job["company"], segment, job["primary_source"], note=f"{job['title']} ({sc['score']})"):
                     stats["proposed_companies"] += 1
         else:

@@ -199,6 +199,10 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
     source_errors = q("SELECT source, error FROM source_runs WHERE run_id = ? AND error IS NOT NULL AND error != ''",
                       (last_run["id"],)) if last_run else []
 
+    from jobhunt.discovery import recent_auto_companies
+
+    auto_companies = recent_auto_companies(conn, since_utc)
+
     setup = []
     if not (cfg.data_dir / "Connections.csv").exists():
         setup.append("Falta data/Connections.csv: no hay detección de referidos de LinkedIn.")
@@ -225,7 +229,7 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
         now=now, since=since, headline=headline, headline_text=headline.split(" ", 1)[1], level=level,
         shadow=cfg.shadow("ats"), n_for_you=n_for_you, subject=subject, runs=run_rows, totals=totals, qualified=qualified,
         stuck=stuck, deliveries=deliveries, replies=replies, manual=manual, pending_llm=pending_llm, cost=cost,
-        budget=float(cfg.get("llm.daily_budget_usd", 3.0)), source_errors=source_errors, setup=setup,
+        budget=float(cfg.get("llm.daily_budget_usd", 3.0)), source_errors=source_errors, setup=setup, auto_companies=auto_companies,
         report_hour=cfg.get("report.time", "13:00"),
     )
 
@@ -245,6 +249,9 @@ def to_text(d: dict) -> str:
           f"  Puntuados: {t['scored']} · debajo del umbral: {t['below_threshold']} · calificados: {len(d['qualified'])}"]
     L += [f"    [{x['score']}] {x['company']} — {x['title']} {x['url']}" for x in d["qualified"]]
     L.append(f"  Materiales preparados: {t['prepared']}")
+    if d["auto_companies"]:
+        L.append(f"  Empresas que sumé al registro: {len(d['auto_companies'])}")
+        L += [f"    {c['name']} ({c['ats']}/{c['slug']}): {c['note']}" for c in d["auto_companies"]]
     L.append(f"  Envíos: {len(d['deliveries'])}")
     L += [f"    {x['status']}: {x['company']} — {x['title']} ({x['channel']})" for x in d["deliveries"]]
     L += [f"  RESPUESTA: {x['company']} — {x['title']} {x['url']}" for x in d["replies"]]

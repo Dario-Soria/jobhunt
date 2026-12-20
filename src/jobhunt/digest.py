@@ -74,6 +74,9 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
         x["flags"] = loads(x["flags"], [])
         x["sources"] = loads(x["sources"], [])
     proposed = q("SELECT * FROM companies WHERE status = 'proposed' ORDER BY created_at DESC")
+    from jobhunt.discovery import recent_auto_companies
+
+    auto_companies = recent_auto_companies(conn, since)
     last_run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     sources = q("SELECT source, fetched, error FROM source_runs WHERE run_id = ?", (last_run["id"],)) if last_run else []
 
@@ -88,7 +91,7 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
     shadow_channels = [c for c in ("email", "ats") if cfg.shadow(c)]
     data = dict(
         since=since, until=now_iso(), replies=replies, deliveries=deliveries, manual=manual, linkedin=linkedin,
-        qualified=qualified, pending=pending, proposed=proposed, sources=sources, metrics=metrics, notes=notes or [],
+        qualified=qualified, pending=pending, proposed=proposed, auto_companies=auto_companies, sources=sources, metrics=metrics, notes=notes or [],
         shadow_any=bool(shadow_channels), shadow_channels=shadow_channels, stop_active=cfg.path("stop_file").exists(),
     )
     n_attention = len(replies) + len(manual)

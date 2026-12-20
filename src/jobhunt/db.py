@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS companies (
   ats TEXT,
   slug TEXT,
   domain TEXT,
-  status TEXT NOT NULL DEFAULT 'proposed',   -- active | proposed | rejected
+  status TEXT NOT NULL DEFAULT 'proposed',   -- active | proposed | rejected | unlisted (sin portal público)
   origin TEXT,
   note TEXT,
   created_at TEXT NOT NULL

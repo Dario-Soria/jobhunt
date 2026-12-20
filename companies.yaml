@@ -90,3 +90,46 @@ companies:
   - {name: Arionkoder, segment: 0, ats: greenhouse, slug: arionkoder}  # aprobada 2026-12-02
   - {name: Enumerate, segment: 0, ats: greenhouse, slug: enumerate}  # aprobada 2026-12-02
   - {name: Thoropass, segment: 0, ats: greenhouse, slug: thoropass}  # aprobada 2026-12-02
+
+  # --- Empresas que contratan en Argentina o LATAM (sembradas el 2026-12-19, cambio fuentes-argentina) ---
+  # Salen de la lista pública de DVL Jobs (github.com/dvljobs/awesome-remote-latam, CC0). Se sembraron solo las
+  # que tienen portal Greenhouse, Lever o Ashby con avisos en Argentina/LATAM y cuyo portal lleva el nombre de la
+  # empresa. Incluye intermediarias de contratación (Hire Hangar, Truelogic, Coderio, Silver.dev, Anyone AI).
+  # Segmento 0: el segmento sale del texto de cada aviso.
+  - {name: Hire Hangar, segment: 0, ats: ashby, slug: hirehangar}
+  - {name: Anyone AI, segment: 0, ats: ashby, slug: anyone-ai}
+  - {name: Alpaca, segment: 0, ats: greenhouse, slug: alpaca}
+  - {name: Coderio, segment: 0, ats: lever, slug: coderio}
+  - {name: Truelogic, segment: 0, ats: ashby, slug: truelogic}
+  - {name: Despegar, segment: 0, ats: lever, slug: despegar}
+  - {name: Silver.dev, segment: 0, ats: ashby, slug: silver}
+  - {name: Cloudbeds, segment: 0, ats: greenhouse, slug: cloudbeds}
+  - {name: Mutt Data, segment: 0, ats: lever, slug: muttdata}
+  - {name: QuintoAndar, segment: 0, ats: greenhouse, slug: quintoandar}
+  - {name: Welo Global, segment: 0, ats: lever, slug: weloglobal}
+  - {name: Airtm, segment: 0, ats: lever, slug: airtm}
+  - {name: Oowlish, segment: 0, ats: lever, slug: oowlish}
+  - {name: CookUnity, segment: 0, ats: greenhouse, slug: cookunity}
+  - {name: Newsweek, segment: 0, ats: greenhouse, slug: newsweek}
+  - {name: Clara, segment: 0, ats: greenhouse, slug: clara}
+  - {name: Nubank, segment: 0, ats: ashby, slug: nubank}
+  - {name: Addi, segment: 0, ats: ashby, slug: addi}
+  - {name: Amplemarket, segment: 0, ats: greenhouse, slug: amplemarket}
+  - {name: 3Y Health, segment: 0, ats: ashby, slug: 3y-health}
+  - {name: ClickHouse, segment: 0, ats: ashby, slug: clickhouse}
+  - {name: BriteCore, segment: 0, ats: lever, slug: britecore}
+  - {name: Blockchain.com, segment: 0, ats: greenhouse, slug: blockchain}
+  - {name: Mural, segment: 0, ats: ashby, slug: mural}
+  - {name: R/GA, segment: 0, ats: greenhouse, slug: rga}
+  - {name: Consensys, segment: 0, ats: greenhouse, slug: consensys}
+  - {name: Constructor, segment: 0, ats: ashby, slug: constructor}
+  - {name: Toptal, segment: 0, ats: lever, slug: toptal}
+  - {name: TRM Labs, segment: 0, ats: ashby, slug: trm-labs}
+  - {name: Kavak, segment: 0, ats: lever, slug: kavak}
+  - {name: Clera, segment: 0, ats: ashby, slug: clera}
+  - {name: Luxury Presence, segment: 0, ats: lever, slug: luxurypresence}
+  - {name: Polygon Labs, segment: 0, ats: ashby, slug: polygon-labs}
+  - {name: VTEX, segment: 0, ats: greenhouse, slug: vtex}
+  - {name: BigID, segment: 0, ats: greenhouse, slug: bigid}
+  - {name: Clipbook, segment: 0, ats: ashby, slug: clipbook}
+  - {name: Qventus, segment: 0, ats: greenhouse, slug: qventus}

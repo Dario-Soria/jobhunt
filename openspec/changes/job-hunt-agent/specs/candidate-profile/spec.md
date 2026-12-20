@@ -55,7 +55,7 @@ El perfil SHALL permitir respuestas fijas de autorización de trabajo (autorizad
 - **THEN** el sistema no responde esa pregunta y deriva la postulación a la cola manual
 
 ### Requirement: Importación de conexiones de LinkedIn
-El sistema SHALL importar el archivo de conexiones del export oficial de LinkedIn provisto manualmente por el candidato, y MUST NOT obtener datos de LinkedIn por scraping ni automatización del sitio.
+El sistema SHALL importar el archivo de conexiones del export oficial de LinkedIn provisto manualmente por el candidato, y MUST NOT obtener datos de la cuenta de LinkedIn del candidato por scraping ni automatización del sitio. La búsqueda pública de avisos, sin cuenta, es una fuente de `job-discovery`.
 
 #### Scenario: Export de conexiones disponible
 - **WHEN** el candidato deja el archivo de conexiones en la carpeta de datos

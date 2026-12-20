@@ -21,6 +21,7 @@ HOST_MIN_INTERVAL = {
     "www.getonbrd.com": 1.0,
     "himalayas.app": 1.0,
     "www.ycombinator.com": 1.0,
+    "www.linkedin.com": 4.0,      # página pública de un aviso: con pedidos seguidos responde 429
 }
 DEFAULT_INTERVAL = 0.3
 

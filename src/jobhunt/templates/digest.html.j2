@@ -49,6 +49,10 @@
 <span class="muted">{{ q.location }} · vía {{ q.sources|join(", ") }}</span></td><td><a href="{{ q.url }}">aviso</a></td></tr>{% endfor %}</table>
 {% endif %}
 
+{% if auto_companies %}<h2>Empresas que sumé al registro ({{ auto_companies|length }})</h2>
+<ul>{% for c in auto_companies %}<li><b>{{ c.name }}</b> ({{ c.ats }}/{{ c.slug }}) — {{ c.note }}</li>{% endfor %}</ul>
+<p class="muted">Entraron solas porque un aviso elegible estaba en su portal. Desde ahora leo ese portal en cada corrida. Sacar una: <code>jobhunt companies reject "Nombre"</code></p>{% endif %}
+
 {% if proposed %}<h2>Empresas propuestas para el registro ({{ proposed|length }})</h2>
 <ul>{% for p in proposed %}<li><b>{{ p.name }}</b> (seg {{ p.segment }}, vía {{ p.origin }}) — {{ p.note }}</li>{% endfor %}</ul>
 <p class="muted">Aprobar: <code>jobhunt companies approve "Nombre"</code> · Rechazar: <code>jobhunt companies reject "Nombre"</code></p>{% endif %}

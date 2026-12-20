@@ -43,8 +43,9 @@ def test_aggregator_job_resolves_to_greenhouse_embed(cfg, conn):
     assert res.apply_url == "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=103"
     row = conn.execute("SELECT ats, apply_url, extra FROM jobs WHERE id = ?", (job["id"],)).fetchone()
     assert row["ats"] == "greenhouse" and json.loads(row["extra"])["resolved_from"].startswith("https://himalayas.app")
-    # Empresa fuera del registro: queda propuesta, nunca activa.
-    assert conn.execute("SELECT status FROM companies WHERE norm_name = 'acme'").fetchone()["status"] == "proposed"
+    # Empresa fuera del registro con el aviso en su portal: entra sola, activa (cambio fuentes-argentina).
+    row = conn.execute("SELECT status, origin, ats, slug FROM companies WHERE norm_name = 'acme'").fetchone()
+    assert tuple(row) == ("active", "auto", "greenhouse", "acme") and res.registered
 
 
 def test_resolved_job_is_filled_instead_of_manual(cfg, conn):
