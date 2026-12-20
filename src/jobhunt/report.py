@@ -187,10 +187,12 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
     replies = q(
         """SELECT j.company, j.title, j.url FROM job_events e JOIN jobs j ON j.id = e.job_id
            WHERE e.to_state = 'replied' AND e.at >= ?""", (since_utc,))
+    # Solo lo que entró a la cola en este período: lo de resúmenes anteriores que quedó sin hacer no se repite
+    # (sigue en la página de pendientes y en `jobhunt queue`).
     manual = q(
         """SELECT m.id, m.reason, m.link, m.created_at, j.company, j.title, COALESCE(s.score, '') AS score FROM manual_queue m
            JOIN jobs j ON j.id = m.job_id LEFT JOIN scores s ON s.job_id = j.id
-           WHERE m.resolved = 0 AND j.state != 'closed' ORDER BY m.created_at""")
+           WHERE m.resolved = 0 AND j.state != 'closed' AND m.created_at >= ? ORDER BY m.created_at""", (since_utc,))
     for m in manual:
         m["days"] = (now.date() - _local(m["created_at"]).date()).days
     pending_llm = conn.execute("SELECT COUNT(*) FROM jobs WHERE state = 'new' AND state_reason = 'pendiente de LLM'").fetchone()[0]
@@ -261,7 +263,7 @@ def to_text(d: dict) -> str:
     if d["pending_llm"]:
         L.append(f"  Sin puntuar (falta LLM o se llegó al tope): {d['pending_llm']}")
     L += [f"  Fuente con error: {x['source']}: {x['error'][:150]}" for x in d["source_errors"]]
-    L.append(f"  Te esperan en la cola manual: {len(d['manual'])}")
+    L.append(f"  Para hacer a mano (salieron en este período): {len(d['manual'])}")
     L += [f"    #{m['id']} {m['company']} — {m['title']} [{m['reason']}] hace {m['days']} días {m['link']}" for m in d["manual"]]
     L += [f"  {s}" for s in d["setup"]]
     L += ["", f"Costo de IA en el período: USD {d['cost']:.2f} (tope diario USD {d['budget']:.2f})", "",

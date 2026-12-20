@@ -158,7 +158,7 @@
   </td></tr>
   {%- endif %}
 
-  {#- ---------- Cola manual: lo que necesita que lo hagas vos ---------- -#}
+  {#- ---------- Cola manual: solo lo que salió en este período ---------- -#}
   {{ section("Te toca a vos", manual|length) }}
   <tr><td style="padding:0 28px">
   {%- for m in manual %}
@@ -183,7 +183,7 @@
       </td></tr>
     </table>
   {%- else %}
-    <div style="padding:12px 0;border-top:1px solid {{ LINE }};font-size:14px;color:{{ MUTED }}">Nada pendiente. 🙌</div>
+    <div style="padding:12px 0;border-top:1px solid {{ LINE }};font-size:14px;color:{{ MUTED }}">Nada nuevo para hacer a mano. 🙌</div>
   {%- endfor %}
   </td></tr>
 

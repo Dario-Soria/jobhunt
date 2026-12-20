@@ -55,6 +55,54 @@ def test_report_all_ok_and_window_advances(cfg, conn):
     assert report.report_window(conn, now + timedelta(days=1)) == now
 
 
+def _manual_item(conn, company: str, created: datetime) -> None:
+    jid = upsert_job(conn, RawJob(source="ashby", source_id=company, company=company, title="Solutions Engineer",
+                                  location="Remote - LATAM", remote=True, description="AI agents", ats="ashby"),
+                     start_run(conn))[0]
+    conn.execute("UPDATE jobs SET state = 'manual' WHERE id = ?", (jid,))
+    conn.execute("INSERT INTO manual_queue(job_id, channel, reason, link, details, created_at) VALUES (?, 'ats', 'CAPTCHA', ?, '', ?)",
+                 (jid, f"https://example.com/{company}", created.astimezone(timezone.utc).isoformat(timespec="seconds")))
+    conn.commit()
+
+
+def test_report_lists_only_the_manual_items_of_its_period(cfg, conn):
+    now = datetime.now().astimezone().replace(hour=13, minute=0, second=0, microsecond=0)
+    m = FakeMailer()
+    c = _cfg_with_mail(cfg, m)
+    # Ayer: salió un manual y se mandó el resumen. El candidato no lo hizo.
+    yesterday = now - timedelta(days=1)
+    _run_at(conn, yesterday.replace(hour=9, minute=2), {})
+    _manual_item(conn, "Viejo SA", yesterday.replace(hour=9, minute=5))
+    assert report.send_report(conn, c, m, now=yesterday)["sent"]
+    assert "Viejo SA" in m.sent[0]["body"] and "1 para vos" in m.sent[0]["subject"]
+    # Hoy: sale otro. El resumen trae solo el de hoy; el de ayer ya pasó.
+    _run_at(conn, now.replace(hour=9, minute=2), {})
+    _manual_item(conn, "Nuevo SRL", now.replace(hour=9, minute=5))
+    res = report.send_report(conn, c, m, now=now)
+    body, html = m.sent[1]["body"], open(res["path"], encoding="utf-8").read()
+    assert "Nuevo SRL" in body and "Viejo SA" not in body
+    assert "Nuevo SRL" in html and "Viejo SA" not in html
+    assert "Para hacer a mano (salieron en este período): 1" in body and "1 para vos" in m.sent[1]["subject"]
+    # El de ayer no se pierde: sigue sin resolver en la cola.
+    assert conn.execute("SELECT COUNT(*) FROM manual_queue WHERE resolved = 0").fetchone()[0] == 2
+
+
+def test_digest_lists_only_the_manual_items_since_the_last_digest(cfg, conn):
+    from jobhunt import digest
+
+    now = datetime.now().astimezone()
+    _manual_item(conn, "Viejo SA", now - timedelta(hours=30))
+    conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('last_digest_at', ?)",
+                 ((now - timedelta(hours=24)).astimezone(timezone.utc).isoformat(timespec="seconds"),))
+    conn.commit()
+    _manual_item(conn, "Nuevo SRL", now - timedelta(hours=1))
+    data = digest.collect(conn, cfg)
+    assert [x["company"] for x in data["manual"]] == ["Nuevo SRL"]
+    assert "1 para vos" in data["subject"]
+    text, html = digest.to_text(data), digest.render(data)
+    assert "Nuevo SRL" in text and "Viejo SA" not in text and "Viejo SA" not in html
+
+
 def test_sample_report_does_not_move_the_window(cfg, conn):
     now = datetime.now().astimezone().replace(hour=12, minute=30, second=0, microsecond=0)
     _run_at(conn, now.replace(hour=9, minute=2), {"discovery": {"new": 5, "seen": 10}})

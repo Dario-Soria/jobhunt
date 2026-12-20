@@ -80,7 +80,7 @@ def test_digest_has_all_sections(cfg, conn):
     conn.commit()
     data = digest.collect(conn, cfg, {"discovery": {"seen": 10, "new": 3}}, ["nota de prueba"])
     html = digest.render(data)
-    for needle in ("Habría enviado", "MODO SOMBRA", "Cola manual (1)", "CAPTCHA", "Hola Ana!", "Acme", "nota de prueba", "Costo LLM"):
+    for needle in ("Habría enviado", "MODO SOMBRA", "Para hacer a mano, de esta pasada (1)", "CAPTCHA", "Hola Ana!", "Acme", "nota de prueba", "Costo LLM"):
         assert needle in html, needle
     assert data["manual"][0]["reason"] == "CAPTCHA"
 
