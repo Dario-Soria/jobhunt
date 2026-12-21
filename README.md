@@ -28,6 +28,10 @@ Es la **única fuente de hechos**: el agente nunca escribe nada que no esté ac�
 ```
 
 - Para actualizarlo, editá el YAML: experiencia, bullets, proyectos y `standard_answers`.
+- Los bullets van sin primera persona ("Built…", no "I built…"): se copian textuales al CV, y el perfil no carga si alguno usa "I".
+- `links.show_github: false` oculta el link a GitHub en el CV.
+- `skills` y `stack` son lo único que sale en la sección Skills del CV: solo tecnologías, herramientas, lenguajes, plataformas y dominios técnicos. Los procesos y formas de trabajo ("Proof of Concept", "Pre-Sales Engineering") van en `practices`: el agente los usa como hechos, pero no los lista como habilidad. Una empresa donde trabajaste no puede ir como habilidad; el perfil no carga.
+- Las certificaciones llevan el emisor aparte, `{name: ..., issuer: ...}`, y el CV las muestra como "Nombre (Emisor)".
 - Las respuestas estándar vacías hacen que esas preguntas vayan a la cola manual.
 
 ### 2. Conexiones de LinkedIn (para detectar referidos)
@@ -162,6 +166,19 @@ LinkedIn viene prendido (`sources.linkedin: true`). El agente lee la **búsqueda
   - ATS sin adaptador, Easy Apply de LinkedIn y "Postularse con Indeed".
 - **LinkedIn queda 100% manual:** el digest trae los mensajes listos para copiar.
 - **El juez LLM revisa cada material**, con un único reintento. Además, un chequeo determinista verifica que todo bullet y skill del CV exista textual en el perfil.
+
+## Cómo se arma el CV
+
+Sigue la guía de [Silver.dev](https://docs.silver.dev/interview-ready/consiguiendo-entrevistas/preparando-el-cv) (cambio [`cv-una-pagina`](openspec/changes/cv-una-pagina/)):
+
+- **Una sola página, siempre.** Se compila, se cuentan las páginas y, si sobra, se recorta lo menos relevante para el aviso (nunca una empresa). Si ni así entra, no se usa: la postulación va a la cola manual con el motivo "el CV no entra en una página" y aparece en el resumen diario.
+- **Abre con "Why <empresa> should hire me"**: 2 o 3 oraciones (hasta 60 palabras) que conectan un hecho del perfil con algo que el aviso dice que la empresa busca. El juez rechaza el texto si serviría para otra empresa.
+- **Puestos seguidos en una misma empresa van en un solo bloque**, con los cargos anteriores en una línea. En `profile.yaml` siguen separados, porque los formularios los piden así.
+- **Topes:** 2 proyectos y 3 certificaciones como máximo, elegidos según el aviso.
+- **Texto limpio:** el encabezado lleva solo ciudad y país; las fechas van siempre como "Mar 2025 - Nov 2026"; ninguna raya tipográfica llega al PDF (se convierten a guion simple), y la empresa a la que te postulás nunca aparece como habilidad.
+- **Siempre el formato vigente:** cada CV guardado lleva una versión de formato (`FORMAT` en `src/jobhunt/prepare/cv.py`). Un CV de una versión anterior no se envía, no se adjunta y no se ofrece en la página de pendientes; al empezar la preparación se genera de nuevo. Si cambiás las reglas del CV, subí `FORMAT`.
+- **Chequeo previo:** antes de preparar se compila un CV mínimo. Si falta Typst o la fuente, la etapa se detiene sin gastar en el LLM y el aviso de fallas dice qué falta.
+- **Template:** [`silver-dev-cv`](https://typst.app/universe/package/silver-dev-cv) 1.0.2, compilado con [Typst](https://typst.app). El compilador viene en la dependencia `typst` de Python (se instala con `pip install -e ".[dev]"`, no hay que instalar nada aparte) y el template está copiado en `src/jobhunt/templates/`, así que no se descarga nada al correr. Usa Times New Roman; si la fuente no está instalada, la compilación falla con un error claro en vez de cambiarla por otra.
 
 ## Desarrollo
 

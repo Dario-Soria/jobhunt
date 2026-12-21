@@ -44,6 +44,7 @@
   {% if it.job_url and it.job_url != it.link %}<a class="btn" href="{{ it.job_url }}" target="_blank" rel="noopener">Ver aviso</a>{% endif %}
   {% if it.cv_uri %}<a class="btn" href="{{ it.cv_uri }}" target="_blank">Ver CV adaptado</a><button data-copy="{{ it.cv_path }}">Copiar ruta del CV</button>{% endif %}
  </div>
+ {% if it.cv_stale %}<p class="muted" style="margin:0"><b>El CV de esta postulación es del formato anterior y no se usa.</b> Se genera de nuevo en la próxima corrida.</p>{% endif %}
  {% if it.cv_path %}<p class="muted" style="margin:0">Al subir el CV, pegá la ruta copiada en el cuadro "Nombre de archivo".</p>{% endif %}
  {% if it.can_fill %}<p class="muted">¿Querés que el agente te lo deje cargado en Chrome? En PowerShell: <code>jobhunt queue fill {{ it.id }}</code> <button class="copy" data-copy="cd &quot;{{ root }}&quot;; .\.venv\Scripts\python.exe -m jobhunt queue fill {{ it.id }}">Copiar</button></p>{% endif %}
 

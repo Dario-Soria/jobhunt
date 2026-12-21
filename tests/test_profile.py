@@ -6,6 +6,7 @@ from jobhunt.connections import import_connections, parse_connections_csv
 from jobhunt.forms import decide_field, sensitive_category, standard_key
 from jobhunt.profile import ProfileError, load_profile
 from jobhunt.run import run
+from tests.conftest import FIXTURES
 
 CSV = """Notes:
 "When exporting your connection data, you may notice that some of the email addresses are missing."
@@ -102,3 +103,85 @@ def test_import_connections(conn, tmp_path):
     p.write_text(CSV, encoding="utf-8")
     assert import_connections(conn, p) == 2
     assert import_connections(conn, tmp_path / "missing.csv") == 0  # sin export: funciona igual
+
+
+def test_github_link_shown_by_default_and_can_be_hidden(profile, tmp_path):
+    assert profile.links.show_github is True
+    data = yaml.safe_load((FIXTURES / "profile.yaml").read_text(encoding="utf-8"))
+    del data["links"]["show_github"]
+    p = tmp_path / "p.yaml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    assert load_profile(p).links.show_github is True  # valor por defecto
+    data["links"]["show_github"] = False
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    loaded = load_profile(p)
+    assert loaded.links.show_github is False and loaded.links.github  # se oculta en el CV, el dato sigue en el perfil
+
+
+@pytest.mark.parametrize("text", [
+    "The client asked for a chatbot; I advised a voice agent instead.",
+    "I built a WhatsApp agent.",
+    "Shipped the agent after I'd tested it.",
+])
+def test_first_person_bullets_are_rejected_with_the_bullet_quoted(tmp_path, text):
+    data = yaml.safe_load((FIXTURES / "profile.yaml").read_text(encoding="utf-8"))
+    data["experience"][0]["bullets"][0]["text"] = text
+    p = tmp_path / "p.yaml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(ProfileError) as e:
+        load_profile(p)
+    assert "primera persona" in str(e.value) and text[:30] in str(e.value)
+
+
+def test_bullets_without_first_person_load(tmp_path):
+    data = yaml.safe_load((FIXTURES / "profile.yaml").read_text(encoding="utf-8"))
+    data["experience"][0]["bullets"][0]["text"] = "Tuned disk I/O in Phase II of the AI rollout; IBM i and CI/CD included."
+    data["projects"][0]["bullets"][0]["text"] = "Built solo in 10 days."
+    p = tmp_path / "p.yaml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    assert load_profile(p).experience[0].bullets[0].text.startswith("Tuned disk I/O")
+
+
+def _fixture_data():
+    return yaml.safe_load((FIXTURES / "profile.yaml").read_text(encoding="utf-8"))
+
+
+def _load(tmp_path, data):
+    p = tmp_path / "p.yaml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return load_profile(p)
+
+
+@pytest.mark.parametrize("field,value", [("skills", "DevRev"), ("stack", "devrev"), ("stack", "Fortra"),
+                                         ("skills", "Fortra (formerly HelpSystems)"), ("stack", "CertiProf")])
+def test_a_company_cannot_be_listed_as_a_skill(tmp_path, field, value):
+    data = _fixture_data()
+    data[field].append(value)
+    with pytest.raises(ProfileError) as e:
+        _load(tmp_path, data)
+    assert value in str(e.value) and "no una habilidad" in str(e.value)
+
+
+def test_a_practice_cannot_also_be_a_skill(tmp_path):
+    data = _fixture_data()
+    data["skills"].append("Pre-Sales Engineering")
+    with pytest.raises(ProfileError) as e:
+        _load(tmp_path, data)
+    assert "Pre-Sales Engineering" in str(e.value) and "un solo lugar" in str(e.value)
+
+
+def test_technical_skills_exclude_practices(profile):
+    assert profile.technical_skills == ["AI Agents", "Voice AI", "Python", "AWS", "Anthropic Claude"]
+
+
+def test_certification_issuer_is_a_separate_field(tmp_path, profile):
+    assert profile.certifications[0].label == "Scrum Foundation (CertiProf)"
+    data = _fixture_data()
+    data["certifications"] = ["Scrum Foundation", {"name": "Workflows and Automation", "issuer": "DevRev"}]
+    loaded = _load(tmp_path, data)
+    assert [c.label for c in loaded.certifications] == ["Scrum Foundation", "Workflows and Automation (DevRev)"]
+    assert any(f == "Certification: Workflows and Automation (DevRev)" for f in loaded.facts())
+    data["certifications"] = ["DevRev — Workflows and Automation"]
+    with pytest.raises(ProfileError) as e:
+        _load(tmp_path, data)
+    assert "issuer" in str(e.value)

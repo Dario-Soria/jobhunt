@@ -166,7 +166,7 @@ def _prepared(conn, tmp_path, sid="1", company="Vapi", ats="ashby", with_email=T
     transition(conn, job["id"], "prepared", "test")
     pdf = tmp_path / f"cv{sid}.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{}', ?, 1, ?)", (job["id"], str(pdf), now_iso()))
+    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{\"format\": 2}', ?, 1, ?)", (job["id"], str(pdf), now_iso()))
     conn.execute("INSERT INTO materials(job_id, kind, content, judge_ok, created_at) VALUES (?, 'answers', '[]', 1, ?)", (job["id"], now_iso()))
     if with_email:
         conn.execute("INSERT INTO materials(job_id, kind, content, judge_ok, target, created_at) VALUES (?, 'email', 'Subject: Hi\n\nBody', 1, 'ana@vapi.ai', ?)", (job["id"], now_iso()))

@@ -12,12 +12,14 @@ summary: Solutions Engineer with 12 years in enterprise software who builds LLM 
 links:
   linkedin: https://www.linkedin.com/in/janedoe/
   github: https://github.com/janedoe
+  show_github: true
   portfolio: [https://example.com]
 languages:
   - {language: English, level: Fluent}
   - {language: Spanish, level: Native}
-skills: [Solutions Engineering, Pre-Sales Engineering, AI Agents, Voice AI, Python]
+skills: [AI Agents, Voice AI, Python]
 stack: [Python, AWS, Anthropic Claude]
+practices: [Solutions Engineering, Pre-Sales Engineering]
 experience:
   - company: DevRev
     title: AI Solutions Engineer
@@ -41,7 +43,8 @@ projects:
     bullets:
       - {text: Shipped a WhatsApp support bot used by 90 brands., tags: [product]}
 education: [Universidad Tecnológica Nacional (UTN) — Coursework in Systems Engineering]
-certifications: [Scrum Foundation]
+certifications:
+  - {name: Scrum Foundation, issuer: CertiProf}
 work_authorization:
   authorized_in_role_country: "Yes"
   requires_sponsorship: "No"

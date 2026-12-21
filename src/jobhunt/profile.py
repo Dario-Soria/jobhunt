@@ -1,15 +1,21 @@
 """Perfil del candidato: única fuente de hechos (spec candidate-profile)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Optional
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 
 class ProfileError(Exception):
     pass
+
+
+# "I" como palabra suelta (I, I'm, I've...), sin confundirla con "I/O". Los logros se copian textuales al CV, que va
+# sin primera persona (change cv-una-pagina, design D6): se frena acá, en el origen.
+_FIRST_PERSON = re.compile(r"(?<![\w/])I(?:'(?:m|ve|d|ll))?(?![\w/'])")
 
 
 class Fact(BaseModel):
@@ -21,6 +27,8 @@ class Fact(BaseModel):
     def _non_empty(cls, v: str) -> str:
         if not v.strip():
             raise ValueError("texto vacío")
+        if _FIRST_PERSON.search(v):
+            raise ValueError(f"logro en primera persona, reescribilo sin 'I': {v.strip()[:80]}")
         return v.strip()
 
 
@@ -46,12 +54,43 @@ class Project(BaseModel):
 class Links(BaseModel):
     linkedin: str
     github: str = ""
+    show_github: bool = True  # si es False, el CV no muestra el link a GitHub
     portfolio: list[str] = Field(default_factory=list)
 
 
 class Language(BaseModel):
     language: str
     level: str
+
+
+class Certification(BaseModel):
+    """Certificación con el emisor aparte: el CV la muestra como "Nombre (Emisor)", nunca con la empresa adelante."""
+
+    name: str
+    issuer: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_text(cls, v):
+        return {"name": v} if isinstance(v, str) else v
+
+    @field_validator("name")
+    @classmethod
+    def _name_only(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("nombre vacío")
+        if re.search(r"\s[—–-]\s", v):
+            raise ValueError(f"poné el emisor en 'issuer', no dentro del nombre: {v}")
+        return v
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} ({self.issuer.strip()})" if self.issuer.strip() else self.name
+
+
+def norm_name(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
 
 
 class Preferences(BaseModel):
@@ -82,12 +121,16 @@ class Profile(BaseModel):
     summary: str
     links: Links
     languages: list[Language]
+    # skills y stack son lo ÚNICO que puede aparecer en la sección Skills del CV: tecnologías, herramientas, lenguajes,
+    # plataformas y dominios técnicos. Los procesos y formas de trabajo van en `practices`: cuentan como hechos (juez,
+    # formularios, emails) pero nunca se listan como habilidad; en el CV se ven en los logros.
     skills: list[str] = Field(default_factory=list)
     stack: list[str] = Field(default_factory=list)
+    practices: list[str] = Field(default_factory=list)
     experience: list[Experience]
     projects: list[Project] = Field(default_factory=list)
     education: list[str] = Field(default_factory=list)
-    certifications: list[str] = Field(default_factory=list)
+    certifications: list[Certification] = Field(default_factory=list)
     preferences: Preferences = Field(default_factory=Preferences)
     standard_answers: dict[str, str] = Field(default_factory=dict)
     # Respuestas que el candidato cargó a mano en formularios (data/learned_answers.yaml, no va en profile.yaml).
@@ -109,6 +152,28 @@ class Profile(BaseModel):
             raise ValueError("se necesita al menos una experiencia")
         return v
 
+    @model_validator(mode="after")
+    def _skills_are_not_companies(self) -> "Profile":
+        employers = {norm_name(e.company): e.company for e in self.experience}
+        employers.update({norm_name(re.sub(r"\s*\(.*?\)", "", e.company)): e.company for e in self.experience})
+        issuers = {norm_name(c.issuer): c.issuer for c in self.certifications if c.issuer.strip()}
+        for field_name in ("skills", "stack"):
+            for item in getattr(self, field_name):
+                if norm_name(item) in employers:
+                    raise ValueError(f"{field_name}: '{item}' es una empresa donde trabajaste, no una habilidad")
+                if norm_name(item) in issuers:
+                    raise ValueError(f"{field_name}: '{item}' es el emisor de una certificación, no una habilidad")
+        overlap = {norm_name(x) for x in self.practices} & {norm_name(x) for x in self.skills + self.stack}
+        if overlap:
+            dup = [x for x in self.practices if norm_name(x) in overlap]
+            raise ValueError(f"practices: {', '.join(dup)} también está en skills o stack; dejalo en un solo lugar")
+        return self
+
+    @property
+    def technical_skills(self) -> list[str]:
+        """Lo que el CV puede listar en Skills, sin repetidos."""
+        return list(dict.fromkeys(self.skills + self.stack))
+
     def facts(self) -> list[str]:
         """Todos los hechos verificables del perfil, en texto plano (para el juez)."""
         out = [self.summary, f"Headline: {self.headline}", f"Location: {self.location} ({self.timezone})"]
@@ -120,8 +185,10 @@ class Profile(BaseModel):
             out.extend(f"[{p.name}] {b.text}" for b in p.bullets)
         out.append("Skills: " + ", ".join(self.skills))
         out.append("Stack: " + ", ".join(self.stack))
+        if self.practices:
+            out.append("Practices: " + ", ".join(self.practices))
         out.extend(f"Education: {e}" for e in self.education)
-        out.extend(f"Certification: {c}" for c in self.certifications)
+        out.extend(f"Certification: {c.label}" for c in self.certifications)
         out.extend(f"Language: {l.language} ({l.level})" for l in self.languages)
         from jobhunt.learned import learned_facts
 

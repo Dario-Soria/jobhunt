@@ -12,11 +12,16 @@ summary: Solutions Engineer with 10 years of experience.
 links:
   linkedin: https://www.linkedin.com/in/janedoe/
   github: ""
+  show_github: true   # false = el CV no muestra el link a GitHub
   portfolio: []
 languages:
   - {language: English, level: Fluent}
-skills: [Solutions Engineering]
+# skills y stack: lo único que sale en la sección Skills del CV. Solo tecnologías, herramientas, lenguajes,
+# plataformas y dominios técnicos; nunca procesos ni nombres de empresas.
+skills: [AI Agents]
 stack: [Python]
+# Procesos y formas de trabajo: cuentan como hechos, pero no se listan como habilidad en el CV.
+practices: [Solutions Engineering]
 experience:
   - company: Acme
     title: Solutions Engineer
@@ -28,7 +33,7 @@ experience:
         tags: [presales]
 projects: []
 education: []
-certifications: []
+certifications: []   # - {name: Nombre de la certificación, issuer: Emisor}
 preferences:
   roles: [Solutions Engineer]
   modality: remote

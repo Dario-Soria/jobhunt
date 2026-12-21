@@ -34,7 +34,17 @@ LIMITS = {
     "linkedin_referral": "Under 120 words; includes the job URL; easy to decline.",
     "linkedin_note": "At most 300 characters.",
     "followup": "Under 70 words.",
-    "cv": "Headline and summary only restate profile facts.",
+    "cv": (
+        "This is a resume. The opening section is printed under the heading 'Why <company> should hire me'. Reject if: "
+        "(a) the opening section does not reference something concrete from this job posting, or could be sent unchanged "
+        "to a different company; (b) it states anything about the company (mission, values, product, customers) that the "
+        "job posting does not say; (c) there is any spelling or typing error anywhere, naming the word; (d) any experience "
+        "or project bullet is written in the first person (I, my, we, our), quoting the bullet. First person IS allowed in "
+        "the opening section; (e) the Skills line lists anything that is not a technology, tool, language, platform or "
+        "technical domain: a company name, a process, a methodology, a soft skill or a job function, naming each item. "
+        "Bullets and certifications are copied from the profile: do not reject them for being generic, and do not ask for "
+        "the opening section to mention more of them."
+    ),
 }
 
 
@@ -65,19 +75,14 @@ def judge(llm: LLM, profile: Profile, job: dict, kind: str, text: str, recipient
     return v
 
 
-# Pronombres que hablan del candidato. "their" y "its" quedan afuera: suelen referirse a clientes o sistemas.
-_CV_PRONOUNS = re.compile(r"\b(?:I|[Hh]e|[Ss]he|[Hh]im|[Hh]is|[Hh]er|[Hh]ers|[Mm]y|me)\b")
+# Tercera persona hablando del candidato. La sección inicial del CV va en primera persona, con una sola voz.
+# "their" y "its" quedan afuera: suelen referirse a clientes o sistemas.
+_CV_THIRD_PERSON = re.compile(r"\b(?:[Hh]e|[Ss]he|[Hh]im|[Hh]is|[Hh]er|[Hh]ers)\b")
 
 
 def hard_checks(kind: str, text: str) -> list[str]:
     """Chequeos deterministas que no dependen del juez."""
     problems = []
-    if kind == "cv":
-        # Solo titular y resumen, que son lo que redacta el modelo: los bullets y las skills salen textuales del perfil.
-        written = "\n".join(l for l in text.splitlines() if l.startswith(("Headline:", "Summary:")))
-        found = sorted({m.group(0).lower() for m in _CV_PRONOUNS.finditer(written)})
-        if found:
-            problems.append("the headline and summary must use one resume voice with no pronouns; remove: " + ", ".join(found))
     words = len(text.split())
     if kind == "email" and words > 190:  # cuerpo + firma
         problems.append(f"el email tiene {words} palabras (máximo 150 en el cuerpo)")
@@ -85,6 +90,17 @@ def hard_checks(kind: str, text: str) -> list[str]:
         problems.append(f"la nota tiene {len(text)} caracteres (máximo 300)")
     if kind == "followup" and words > 90:
         problems.append(f"el seguimiento tiene {words} palabras (máximo 70)")
+    if kind == "cv":
+        m = re.search(r"^Opening section \(heading: [^\n]*?\): (.*)$", text, re.M)
+        n = len(m.group(1).split()) if m else 0
+        if n == 0:
+            problems.append("falta el texto de la sección inicial del CV")
+        elif n > 60:
+            problems.append(f"la sección inicial del CV tiene {n} palabras (máximo 60)")
+        # Solo la sección inicial, que es lo que redacta el modelo: logros y skills salen textuales del perfil.
+        found = sorted({x.group(0).lower() for x in _CV_THIRD_PERSON.finditer(m.group(1))}) if m else []
+        if found:
+            problems.append("the opening section must use one voice, the first person; remove the third person: " + ", ".join(found))
     if "[" in text and "]" in text and any(p in text for p in ("[Name]", "[Company]", "[name]", "[company]")):
         problems.append("quedó un placeholder sin completar")
     return problems
