@@ -27,12 +27,12 @@
 <td><a href="{{ d.url }}">aviso</a>{% if d.screenshot %}<br><span class="muted">captura: {{ d.screenshot }}</span>{% endif %}</td></tr>{% endfor %}
 </table>{% else %}<p class="muted">Nada.</p>{% endif %}
 
-<h2>Cola manual ({{ manual|length }})</h2>
+<h2>Para hacer a mano, de esta pasada ({{ manual|length }})</h2>
 {% if manual %}<table>
 {% for m in manual %}<tr><td><b>{{ m.company }}</b> — {{ m.title }} <span class="tag">seg {{ m.segment }}</span><span class="tag">{{ m.score }}</span><br>
 <span class="muted">#{{ m.id }} · {{ m.channel }} · {{ m.reason }}</span>{% if m.details %}<br><span class="muted">{{ m.details }}</span>{% endif %}</td>
 <td><a href="{{ m.link }}">completar</a></td></tr>{% endfor %}
-</table><p class="muted">Cuando termines uno: <code>jobhunt queue done &lt;id&gt;</code></p>{% else %}<p class="muted">Vacía.</p>{% endif %}
+</table><p class="muted">Cuando termines uno: <code>jobhunt queue done &lt;id&gt;</code></p>{% else %}<p class="muted">Nada nuevo.</p>{% endif %}
 
 <h2>Mensajes de LinkedIn para copiar ({{ linkedin|length }})</h2>
 {% for l in linkedin %}<p><b>{{ l.company }}</b> — {{ l.title }} · para <b>{{ l.target }}</b>{% if l.profile_url %} (<a href="{{ l.profile_url }}">perfil</a>){% endif %} <span class="tag">{{ l.kind }}</span></p><pre>{{ l.content }}</pre>{% else %}<p class="muted">Ninguno.</p>{% endfor %}
@@ -48,6 +48,10 @@
 <table>{% for q in pending %}<tr><td><b>{{ q.company }}</b> — {{ q.title }}{% for f in q.flags %} <span class="tag">{{ f }}</span>{% endfor %}<br>
 <span class="muted">{{ q.location }} · vía {{ q.sources|join(", ") }}</span></td><td><a href="{{ q.url }}">aviso</a></td></tr>{% endfor %}</table>
 {% endif %}
+
+{% if auto_companies %}<h2>Empresas que sumé al registro ({{ auto_companies|length }})</h2>
+<ul>{% for c in auto_companies %}<li><b>{{ c.name }}</b> ({{ c.ats }}/{{ c.slug }}) — {{ c.note }}</li>{% endfor %}</ul>
+<p class="muted">Entraron solas porque un aviso elegible estaba en su portal. Desde ahora leo ese portal en cada corrida. Sacar una: <code>jobhunt companies reject "Nombre"</code></p>{% endif %}
 
 {% if proposed %}<h2>Empresas propuestas para el registro ({{ proposed|length }})</h2>
 <ul>{% for p in proposed %}<li><b>{{ p.name }}</b> (seg {{ p.segment }}, vía {{ p.origin }}) — {{ p.note }}</li>{% endfor %}</ul>

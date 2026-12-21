@@ -50,3 +50,74 @@ def test_judge_cv_rubric_covers_wording(cfg, conn, profile):
                  "the Skills line lists anything that is not a technology", "a company name, a process"):
         assert rule in prompt
     assert "Opening section (heading: Why Vapi should hire me)" in prompt and profile.experience[0].bullets[0].text in prompt
+
+
+def test_eligibility_prompt_accepts_onsite_only_in_buenos_aires():
+    from jobhunt.qualify.scoring import ELIGIBILITY_SYSTEM
+
+    assert "on-site/hybrid anywhere other than the City of Buenos Aires or Buenos Aires Province" in ELIGIBILITY_SYSTEM
+    assert "another Argentine province" in ELIGIBILITY_SYSTEM
+
+
+def test_score_criteria_treat_the_four_role_families_alike():
+    from jobhunt.qualify.scoring import SCORE_SYSTEM
+
+    s = SCORE_SYSTEM.lower()
+    for family in ("pre-sales", "post-sales", "building of ai/llm agents", "automation and integrations"):
+        assert family in s
+    assert "never lower the score because the role is internal engineering" in s
+    assert "check the candidate facts" in s
+
+
+def test_cv_writer_rules_cover_what_reviewers_rejected():
+    from jobhunt.prepare.cv import SYSTEM
+
+    s = SYSTEM.lower()
+    for rule in ("never the third person", "do not merge two bullets into one clause", "keep the profile's own verb",
+                 "do not rephrase what happened", "only where the dates shown support them",
+                 "never present it as part of a job"):
+        assert rule in s, rule
+
+
+def test_cv_writer_sees_role_and_dates_of_each_project(profile):
+    from jobhunt.prepare.cv import _indexed_profile
+
+    profile.projects[0].role, profile.projects[0].start, profile.projects[0].end = "AI Engineer (independent)", "Feb 2026", "Present"
+    line = next(l for l in _indexed_profile(profile).splitlines() if l.startswith("PROJECT 0:"))
+    assert "AI Engineer (independent)" in line and "Feb 2026 - Present" in line and "not part of any employer" in line
+    profile.projects[0].start = ""
+    assert "no dates given" in next(l for l in _indexed_profile(profile).splitlines() if l.startswith("PROJECT 0:"))
+
+
+OPENING = "Opening section (heading: Why Vapi should hire me): "
+
+
+def test_cv_opening_in_third_person_is_rejected_without_asking_the_judge():
+    from jobhunt.prepare.judge import hard_checks
+
+    bad = OPENING + "Led technical discovery at DevRev. There, he built voice AI agents.\nSkills: Python, AI Agents"
+    assert any("one voice" in p and "he" in p for p in hard_checks("cv", bad))
+    # La primera persona es la voz de la sección inicial.
+    first = OPENING + "I led discovery and built my own agents for customers and their support teams.\nSkills: Python, I/O Automation"
+    assert hard_checks("cv", first) == []
+    # Los logros salen textuales del perfil: no se revisan acá.
+    bullets = first + "\n- Advised the customer on his rollout."
+    assert hard_checks("cv", bullets) == []
+    assert hard_checks("email", "Hi Ana, he said I built support agents at DevRev. Open to a call?") == []
+
+
+def test_third_person_in_cv_opening_triggers_the_single_rewrite(cfg, conn, profile):
+    """El chequeo de voz entra por el mismo camino que el juez: una reescritura con el motivo."""
+    from jobhunt.prepare.judge import Verdict, generate_with_judge
+
+    drafts = iter([OPENING + "Led discovery. There, he built agents.\nSkills: Python",
+                   OPENING + "I led discovery and built agents.\nSkills: Python"])
+    seen = []
+
+    def gen(feedback):
+        seen.append(feedback)
+        return next(drafts)
+
+    text, v, attempts = generate_with_judge(gen, lambda t: Verdict(True), "cv")
+    assert attempts == 2 and v.approved and "he built" not in text
+    assert "one voice" in seen[1]

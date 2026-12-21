@@ -75,6 +75,11 @@ def judge(llm: LLM, profile: Profile, job: dict, kind: str, text: str, recipient
     return v
 
 
+# Tercera persona hablando del candidato. La sección inicial del CV va en primera persona, con una sola voz.
+# "their" y "its" quedan afuera: suelen referirse a clientes o sistemas.
+_CV_THIRD_PERSON = re.compile(r"\b(?:[Hh]e|[Ss]he|[Hh]im|[Hh]is|[Hh]er|[Hh]ers)\b")
+
+
 def hard_checks(kind: str, text: str) -> list[str]:
     """Chequeos deterministas que no dependen del juez."""
     problems = []
@@ -92,6 +97,10 @@ def hard_checks(kind: str, text: str) -> list[str]:
             problems.append("falta el texto de la sección inicial del CV")
         elif n > 60:
             problems.append(f"la sección inicial del CV tiene {n} palabras (máximo 60)")
+        # Solo la sección inicial, que es lo que redacta el modelo: logros y skills salen textuales del perfil.
+        found = sorted({x.group(0).lower() for x in _CV_THIRD_PERSON.finditer(m.group(1))}) if m else []
+        if found:
+            problems.append("the opening section must use one voice, the first person; remove the third person: " + ", ".join(found))
     if "[" in text and "]" in text and any(p in text for p in ("[Name]", "[Company]", "[name]", "[company]")):
         problems.append("quedó un placeholder sin completar")
     return problems

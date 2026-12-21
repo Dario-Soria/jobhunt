@@ -10,11 +10,20 @@ Recolecta periódicamente avisos de trabajo desde fuentes gratuitas y los normal
 El sistema SHALL recolectar avisos en cada corrida desde todas las fuentes habilitadas en la configuración, usando solo acceso gratuito y sin login.
 
 #### Scenario: Corrida programada
-- **WHEN** se dispara una corrida con las fuentes Greenhouse, Lever, Ashby, HN "Who is hiring?", YC Jobs, Get on Board, Himalayas, RemoteOK, We Work Remotely, boards de portfolio de VCs y aijobs.net habilitadas
+- **WHEN** se dispara una corrida con las fuentes Greenhouse, Lever, Ashby, HN "Who is hiring?", YC Jobs, Get on Board, Himalayas, RemoteOK, boards de portfolio de VCs y aijobs.net habilitadas
 - **THEN** el sistema consulta cada fuente y registra cuántos avisos obtuvo de cada una
 
+#### Scenario: Indeed sin API pública
+- **WHEN** la fuente Indeed está habilitada
+- **THEN** el sistema busca cada término configurado en los países configurados de Indeed (por defecto Argentina, y México solo remotos), sin cuenta ni login, a través de la API que usa la app móvil de Indeed (librería JobSpy)
+- **AND** guarda la hora exacta de publicación, se queda con los avisos remotos y con los presenciales o híbridos de las provincias configuradas (por defecto CABA y provincia de Buenos Aires)
+
+#### Scenario: Indeed bloquea o cambia su API
+- **WHEN** Indeed responde con error o bloqueo a todas las búsquedas de la corrida
+- **THEN** la fuente queda registrada con error (no como "0 avisos") y el error aparece en el resumen diario por mail
+
 ### Requirement: Registro curado de empresas para ATS
-El sistema SHALL consultar los ATS públicos solo para las empresas del registro curado (nombre, segmento, tipo de ATS, identificador del board), y MUST NOT agregar empresas al registro sin aprobación del candidato.
+El sistema SHALL consultar los ATS públicos solo para las empresas del registro (nombre, segmento, tipo de ATS, identificador del board), y MUST NOT agregar empresas al registro sin aprobación del candidato, salvo el alta automática de empresas que contratan en Argentina (cambio `fuentes-argentina`).
 
 #### Scenario: Empresa del registro con board en Ashby
 - **WHEN** el registro contiene una empresa con ATS Ashby y su identificador de board

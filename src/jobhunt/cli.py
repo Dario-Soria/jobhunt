@@ -183,8 +183,13 @@ def cmd_companies(cfg, args) -> int:
     conn = _conn(cfg)
     registry = cfg.root / "companies.yaml"
     if args.action == "list":
-        for r in conn.execute("SELECT name, segment, ats, slug, status, origin, note FROM companies ORDER BY status, segment, name"):
-            print(f"{r['status']:<9} seg{r['segment']} {r['name']:<28} {r['ats'] or '':<11} {r['slug'] or ''} {r['note'] or ''}")
+        # 'unlisted' no se lista: es solo la memoria de que la empresa no tiene portal público.
+        for r in conn.execute("SELECT name, segment, ats, slug, status, origin, note FROM companies "
+                              "WHERE status != 'unlisted' ORDER BY status, segment, name"):
+            status = "active*" if r["status"] == "active" and r["origin"] == "auto" else r["status"]
+            print(f"{status:<9} seg{r['segment'] or 0} {r['name']:<28} {r['ats'] or '':<11} {r['slug'] or ''} {r['note'] or ''}")
+        if conn.execute("SELECT 1 FROM companies WHERE status = 'active' AND origin = 'auto'").fetchone():
+            print('\nactive* = entró sola al registro (un aviso elegible estaba en su portal). Sacarla: jobhunt companies reject "Nombre"')
         return 0
     if args.action == "reject":
         discovery.reject_company(conn, args.name)
@@ -400,7 +405,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("import-connections", help="importa data/Connections.csv").set_defaults(fn=cmd_import_connections)
     sub.add_parser("stop", help="interruptor de emergencia: frena todo envío").set_defaults(fn=cmd_stop)
     sub.add_parser("resume", help="desactiva el interruptor de emergencia").set_defaults(fn=cmd_resume)
-    s = sub.add_parser("schedule", help="registra las tareas programadas de Windows (corridas 08:00 y 12:00; resumen 13:00)")
+    s = sub.add_parser("schedule", help="registra las tareas programadas de Windows (corrida 09:00; resumen 13:00)")
     s.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_schedule)
     return p

@@ -59,11 +59,25 @@ SYSTEM = (
     "staffing firm or talent platform that does not name the end client, focus on what the role requires. It must not "
     "be reusable for a different company, and it must not repeat the heading. `skills` is the Skills section: choose "
     "only technologies, tools, languages, platforms and technical domains from the allowed list. Never list a process, "
-    "methodology, soft skill or job function there, and never list the hiring company itself as a skill. Never add employers, titles, metrics, "
-    "years, tools, certifications or degrees that are not in the profile. Attribute each detail only to the role or "
+    "methodology, soft skill or job function there, and never list the hiring company itself as a skill. Never add "
+    "employers, titles, metrics, years, tools, certifications or degrees that are not in the profile. Attribute each detail only to the role or "
     "project where the profile states it (e.g. a region mentioned for one role must not be attached to another). Roles "
     "with a past end date are former roles: use the past tense. Never state or promise availability, start dates, "
-    "relocation, salary or visa status."
+    "relocation, salary or visa status. "
+    "Rules for `why_hire`, each one a reason reviewers reject it: "
+    "(a) One voice: first person throughout ('I built...'), never the third person (he, she, his, her) and never the "
+    "candidate's name. "
+    "(b) One source per claim: do not merge two bullets into one clause. A customer, system, API list or metric named "
+    "in one bullet belongs only to the thing that bullet describes; if two kinds of work are mentioned together, give "
+    "each its own clause with its own details. "
+    "(c) Same strength as the profile: keep the profile's own verb for authorship and responsibility ('primary author "
+    "of', 'contributed to', 'led', 'managed'); never turn it into a stronger or broader one such as 'built' or 'owned'. "
+    "(d) Same events as the profile: do not rephrase what happened into something else. If a customer asked for X and "
+    "the candidate also built Y, do not write that X was turned into, replaced by or became Y. When unsure, reuse "
+    "the bullet's wording. "
+    "(e) Time: use words like 'earlier', 'previously' or 'currently' only where the dates shown support them. Each "
+    "project is independent work with its own role and dates: give it its own sentence and never present it as part "
+    "of a job, or as before or after one, unless its dates say so."
 )
 
 
@@ -116,7 +130,10 @@ def _indexed_profile(p: Profile) -> str:
         lines.append(f"EXPERIENCE {i}: {titles} — {g['company']} ({date_range(g['start'], g['end'])})")
         lines.extend(f"  bullet {j}: {b}" for j, b in enumerate(g["bullets"]))
     for i, pr in enumerate(p.projects):
-        lines.append(f"PROJECT {i}: {pr.name} ({pr.url})")
+        # Con rol y fechas: sin ellos el redactor adivina cuándo fue el proyecto y de quién era.
+        when = date_range(pr.start, pr.end) if pr.start else "no dates given"
+        role = f" — {pr.role}" if pr.role else ""
+        lines.append(f"PROJECT {i}: {pr.name}{role} ({when}; independent project, not part of any employer above) ({pr.url})")
         lines.extend(f"  bullet {j}: {b.text}" for j, b in enumerate(pr.bullets))
     lines.extend(f"CERTIFICATION {i}: {c.label}" for i, c in enumerate(p.certifications))
     lines.append("ALLOWED SKILLS: " + " | ".join(p.technical_skills))

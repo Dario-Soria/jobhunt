@@ -1,13 +1,10 @@
-"""Boards con buscador o feed: YC, Get on Board, Himalayas, RemoteOK, We Work Remotely, Getro."""
+"""Boards con buscador o feed: YC, Get on Board, Himalayas, RemoteOK, Getro."""
 from __future__ import annotations
 
 import html
 import json
 import re
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from typing import Optional
-from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urljoin
 
 from jobhunt.models import RawJob, detect_ats
@@ -22,8 +19,10 @@ def _epoch_iso(v) -> str:
         return ""
 
 
-def _queries(ctx: SourceContext) -> list[str]:
-    return list(ctx.cfg.get("search_queries", []) or [])
+def _queries(ctx: SourceContext, extra_key: str = "") -> list[str]:
+    """search_queries más, si se pide, los términos propios de una fuente (sin repetir)."""
+    qs = list(ctx.cfg.get("search_queries", []) or []) + (list(ctx.cfg.get(extra_key, []) or []) if extra_key else [])
+    return list(dict.fromkeys(q.strip() for q in qs if q and q.strip()))
 
 
 class YCSource(Source):
@@ -78,11 +77,13 @@ class YCSource(Source):
 
 
 class GetOnBoardSource(Source):
+    """Get on Board: casi todo LATAM y en español, así que además de search_queries usa getonbrd_queries."""
+
     name = "getonbrd"
 
     def fetch(self, ctx):
         out, seen = [], set()
-        for q in _queries(ctx):
+        for q in _queries(ctx, "getonbrd_queries"):
             url = f"https://www.getonbrd.com/api/v0/search/jobs?query={quote(q)}&per_page=50&expand=[%22company%22]"
             d = ctx.http.get_json(url)
             for item in d.get("data", []):
@@ -177,50 +178,6 @@ class RemoteOKSource(Source):
                     description=html_to_text(j.get("description", "")),
                     posted_at=j.get("date", ""),
                     extra={"tags": j.get("tags") or [], "attribution": "Remote OK"},
-                )
-            )
-        return out
-
-
-class WeWorkRemotelySource(Source):
-    name = "weworkremotely"
-    FEED = "https://weworkremotely.com/remote-jobs.rss"
-    _FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
-
-    @classmethod
-    def location(cls, region: str, country: Optional[str], state: Optional[str]) -> str:
-        """WWR pone "Anywhere in the World" por defecto aunque el aviso tenga país (y estado) cargado: el país manda."""
-        parts = [cls._FLAGS.sub("", p or "").strip() for p in (state, country)]
-        parts = [p for p in parts if p]
-        return ", ".join(parts) if parts else region
-
-    def fetch(self, ctx):
-        root = ET.fromstring(ctx.http.get_text(self.FEED).encode("utf-8"))
-        out = []
-        for it in root.iter("item"):
-            title = (it.findtext("title") or "").strip()
-            company, _, role = title.partition(":")
-            link = (it.findtext("link") or "").strip()
-            pub = it.findtext("pubDate") or ""
-            try:
-                posted = parsedate_to_datetime(pub).isoformat() if pub else ""
-            except (TypeError, ValueError):
-                posted = ""
-            region = (it.findtext("region") or "").strip()
-            out.append(
-                RawJob(
-                    source=self.name,
-                    source_id=(it.findtext("guid") or link).strip(),
-                    company=company.strip(),
-                    title=role.strip() or title,
-                    location=self.location(region, it.findtext("country"), it.findtext("state")),
-                    remote=True,
-                    url=link,
-                    apply_url=link,
-                    ats="weworkremotely",
-                    description=html_to_text(it.findtext("description") or ""),
-                    posted_at=posted,
-                    extra={"category": it.findtext("category") or "", "region": region},
                 )
             )
         return out

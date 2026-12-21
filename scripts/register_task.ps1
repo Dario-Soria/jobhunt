@@ -1,6 +1,6 @@
 <#
 Registra las tareas programadas de Windows:
-  - "jobhunt": corre el agente a las 08:00 y 12:00 (hora local).
+  - "jobhunt": corre el agente una vez por día, a las 09:00 (hora local).
   - "jobhunt-report": manda el resumen diario por mail a las 13:00. Después no corre nada hasta el día siguiente
     (una corrida que arranca tarde porque la PC estaba apagada se omite si ya pasó la hora del resumen).
 "Ejecutar en cuanto sea posible" queda activado: si la PC estaba apagada, corren al prenderla.
@@ -11,7 +11,7 @@ Uso:
 #>
 param(
   [string]$TaskName = "jobhunt",
-  [string[]]$Times = @("08:00", "12:00"),
+  [string[]]$Times = @("09:00"),
   [string]$ReportTime = "13:00",
   [switch]$Remove
 )

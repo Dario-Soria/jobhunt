@@ -24,7 +24,7 @@ from jobhunt.gmail import build_message
 log = logging.getLogger("jobhunt")
 TEMPLATES = Path(__file__).parent / "templates"
 SMTP_KEYRING_SERVICE = "jobhunt-smtp"
-DEFAULT_RUN_TIMES = ["08:00", "12:00"]
+DEFAULT_RUN_TIMES = ["09:00"]
 MAX_WINDOW_DAYS = 7
 
 
@@ -187,10 +187,12 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
     replies = q(
         """SELECT j.company, j.title, j.url FROM job_events e JOIN jobs j ON j.id = e.job_id
            WHERE e.to_state = 'replied' AND e.at >= ?""", (since_utc,))
+    # Solo lo que entró a la cola en este período: lo de resúmenes anteriores que quedó sin hacer no se repite
+    # (sigue en la página de pendientes y en `jobhunt queue`).
     manual = q(
         """SELECT m.id, m.reason, m.link, m.created_at, j.company, j.title, COALESCE(s.score, '') AS score FROM manual_queue m
            JOIN jobs j ON j.id = m.job_id LEFT JOIN scores s ON s.job_id = j.id
-           WHERE m.resolved = 0 AND j.state != 'closed' ORDER BY m.created_at""")
+           WHERE m.resolved = 0 AND j.state != 'closed' AND m.created_at >= ? ORDER BY m.created_at""", (since_utc,))
     for m in manual:
         m["days"] = (now.date() - _local(m["created_at"]).date()).days
     pending_llm = conn.execute("SELECT COUNT(*) FROM jobs WHERE state = 'new' AND state_reason = 'pendiente de LLM'").fetchone()[0]
@@ -198,6 +200,10 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
     last_run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     source_errors = q("SELECT source, error FROM source_runs WHERE run_id = ? AND error IS NOT NULL AND error != ''",
                       (last_run["id"],)) if last_run else []
+
+    from jobhunt.discovery import recent_auto_companies
+
+    auto_companies = recent_auto_companies(conn, since_utc)
 
     setup = []
     if not (cfg.data_dir / "Connections.csv").exists():
@@ -225,7 +231,7 @@ def collect(conn: sqlite3.Connection, cfg: Config, now: Optional[datetime] = Non
         now=now, since=since, headline=headline, headline_text=headline.split(" ", 1)[1], level=level,
         shadow=cfg.shadow("ats"), n_for_you=n_for_you, subject=subject, runs=run_rows, totals=totals, qualified=qualified,
         stuck=stuck, deliveries=deliveries, replies=replies, manual=manual, pending_llm=pending_llm, cost=cost,
-        budget=float(cfg.get("llm.daily_budget_usd", 3.0)), source_errors=source_errors, setup=setup,
+        budget=float(cfg.get("llm.daily_budget_usd", 3.0)), source_errors=source_errors, setup=setup, auto_companies=auto_companies,
         report_hour=cfg.get("report.time", "13:00"),
     )
 
@@ -245,6 +251,9 @@ def to_text(d: dict) -> str:
           f"  Puntuados: {t['scored']} · debajo del umbral: {t['below_threshold']} · calificados: {len(d['qualified'])}"]
     L += [f"    [{x['score']}] {x['company']} — {x['title']} {x['url']}" for x in d["qualified"]]
     L.append(f"  Materiales preparados: {t['prepared']}")
+    if d["auto_companies"]:
+        L.append(f"  Empresas que sumé al registro: {len(d['auto_companies'])}")
+        L += [f"    {c['name']} ({c['ats']}/{c['slug']}): {c['note']}" for c in d["auto_companies"]]
     L.append(f"  Envíos: {len(d['deliveries'])}")
     L += [f"    {x['status']}: {x['company']} — {x['title']} ({x['channel']})" for x in d["deliveries"]]
     L += [f"  RESPUESTA: {x['company']} — {x['title']} {x['url']}" for x in d["replies"]]
@@ -254,7 +263,7 @@ def to_text(d: dict) -> str:
     if d["pending_llm"]:
         L.append(f"  Sin puntuar (falta LLM o se llegó al tope): {d['pending_llm']}")
     L += [f"  Fuente con error: {x['source']}: {x['error'][:150]}" for x in d["source_errors"]]
-    L.append(f"  Te esperan en la cola manual: {len(d['manual'])}")
+    L.append(f"  Para hacer a mano (salieron en este período): {len(d['manual'])}")
     L += [f"    #{m['id']} {m['company']} — {m['title']} [{m['reason']}] hace {m['days']} días {m['link']}" for m in d["manual"]]
     L += [f"  {s}" for s in d["setup"]]
     L += ["", f"Costo de IA en el período: USD {d['cost']:.2f} (tope diario USD {d['budget']:.2f})", "",

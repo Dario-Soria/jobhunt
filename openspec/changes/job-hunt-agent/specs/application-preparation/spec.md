@@ -13,6 +13,18 @@ El sistema SHALL generar un CV en PDF por oportunidad que selecciona y reordena 
 - **WHEN** se prepara una oportunidad del segmento 2
 - **THEN** el CV adaptado pone primero los logros de agentes de voz del perfil y conserva todos los datos fácticos sin cambios
 
+#### Scenario: Resumen del CV con pronombres
+- **WHEN** el titular o el resumen redactado para el CV usa pronombres que hablan del candidato (primera o tercera persona)
+- **THEN** el sistema lo rechaza sin depender del juez y pide una reescritura sin pronombres
+
+#### Scenario: Proyecto independiente en el resumen
+- **WHEN** el resumen del CV menciona un proyecto independiente del perfil
+- **THEN** el redactor recibe el rol y las fechas de ese proyecto y lo presenta como trabajo aparte, sin ubicarlo dentro de un empleo ni antes o después de uno salvo que las fechas lo digan
+
+#### Scenario: Hechos de bullets distintos
+- **WHEN** el resumen del CV combina hechos de dos bullets del perfil
+- **THEN** cada cliente, sistema, lista de integraciones o métrica queda atribuido solo a lo que describe su bullet, con el mismo grado de autoría que usa el perfil
+
 ### Requirement: Respuestas de formulario
 El sistema SHALL redactar respuestas a las preguntas abiertas del formulario del ATS usando solo hechos del perfil y datos públicos de la empresa.
 

@@ -1,6 +1,4 @@
 """Grupo 3: recolección (spec job-discovery)."""
-import pytest
-
 from jobhunt.db import loads
 from jobhunt.discovery import (active_companies, approve_company, detect_closed, propose_company, run_discovery,
                                start_run, sync_registry, upsert_job)
@@ -8,8 +6,7 @@ from jobhunt.http import Http
 from jobhunt.models import RawJob
 from jobhunt.sources import SourceContext
 from jobhunt.sources.ats import AshbySource, GreenhouseSource, LeverSource
-from jobhunt.sources.boards import (GetOnBoardSource, GetroSource, HimalayasSource, RemoteOKSource,
-                                    WeWorkRemotelySource, YCSource)
+from jobhunt.sources.boards import GetOnBoardSource, GetroSource, HimalayasSource, RemoteOKSource, YCSource
 from jobhunt.sources.hn import HNSource, parse_header
 from tests.conftest import make_transport
 
@@ -48,10 +45,32 @@ def test_hn_header_parsing():
 def test_board_adapters_parse_real_fixtures(cfg, conn, http):
     ctx = ctx_for(cfg, conn, http, search_queries=["forward deployed engineer"], yc_roles=["sales"],
                   getro_boards=["https://jobs.drivecapital.com"])
-    for src in (YCSource(), GetOnBoardSource(), HimalayasSource(), RemoteOKSource(), WeWorkRemotelySource(), GetroSource()):
+    for src in (YCSource(), GetOnBoardSource(), HimalayasSource(), RemoteOKSource(), GetroSource()):
         jobs = src.fetch(ctx)
         assert jobs, src.name
         assert all(j.company and j.title and j.source == src.name for j in jobs), src.name
+
+
+def test_getonbrd_also_searches_its_spanish_queries(cfg, conn):
+    import httpx
+    from urllib.parse import unquote
+
+    seen = []
+    inner = make_transport()
+
+    def record(request):
+        seen.append(unquote(str(request.url)))
+        return inner.handle_request(request)
+
+    h = Http(transport=httpx.MockTransport(record))
+    try:
+        ctx = ctx_for(cfg, conn, h, search_queries=["solutions engineer", "preventa"],
+                      getonbrd_queries=["ingeniero de soluciones", "preventa", " "])
+        assert GetOnBoardSource().fetch(ctx)
+    finally:
+        h.close()
+    queries = [u.split("query=")[1].split("&")[0] for u in seen]
+    assert queries == ["solutions engineer", "preventa", "ingeniero de soluciones"]
 
 
 def test_same_job_in_two_sources_is_one_opportunity_preferring_ats_url(conn):
@@ -181,13 +200,3 @@ def test_variant_switch_replaces_location_metadata_and_ats_does_not_downgrade(cf
                             location="Bogota, Colombia", url="co", ats="greenhouse"), run_id)
     row = conn.execute("SELECT * FROM jobs WHERE id = ?", (jid,)).fetchone()
     assert row["url"] == "gl" and row["location"] == "Argentina, Austria"
-
-
-@pytest.mark.parametrize("region,country,state,expected", [
-    ("Anywhere in the World", "🇺🇸 United States of America", "", "United States of America"),
-    ("Anywhere in the World", "🇺🇸 United States of America", "California", "California, United States of America"),
-    ("Anywhere in the World", "", "", "Anywhere in the World"),
-    ("USA Only", None, None, "USA Only"),
-])
-def test_wwr_location_prefers_country_over_default_region(region, country, state, expected):
-    assert WeWorkRemotelySource.location(region, country, state) == expected

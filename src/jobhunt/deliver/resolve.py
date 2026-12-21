@@ -1,10 +1,11 @@
-"""Avisos de agregadores (Himalayas, Get on Board, RemoteOK, WWR, HN, YC…): buscar el mismo aviso en el ATS de
+"""Avisos de agregadores (Himalayas, Get on Board, RemoteOK, HN, YC…): buscar el mismo aviso en el ATS de
 la empresa para llenarlo en piloto automático en lugar de derivarlo a la cola manual."""
 from __future__ import annotations
 
 import difflib
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Optional
 
@@ -13,6 +14,8 @@ from jobhunt.qualify.rules import role_in_argentina_scope
 from jobhunt.text import norm_company
 
 SUPPORTED = ("greenhouse", "lever", "ashby")
+UNLISTED_RECHECK_DAYS = 30      # una empresa anotada "sin portal" se vuelve a probar pasado este plazo
+_NAMES_ARGENTINA = re.compile(r"argentina|buenos\s+aires", re.I)
 
 _PROBES = (
     ("ashby", "https://api.ashbyhq.com/posting-api/job-board/{slug}"),
@@ -29,6 +32,8 @@ class Resolution:
     apply_url: str = ""
     matched_title: str = ""
     reason: str = ""
+    location: str = ""          # la ubicación que publica la empresa en su propio portal
+    registered: bool = False    # la empresa entró al registro (alta automática) con esta resolución
 
 
 def slug_candidates(name: str) -> list[str]:
@@ -37,26 +42,52 @@ def slug_candidates(name: str) -> list[str]:
     return [s for s in dict.fromkeys([base, base + "ai", hyphen, base + "hq"]) if s]
 
 
-def detect_board(http, name: str) -> tuple[Optional[str], Optional[str]]:
-    """Prueba los boards públicos de Ashby, Greenhouse y Lever con slugs derivados del nombre."""
+def probe_board(http, name: str) -> tuple[Optional[str], Optional[str], bool]:
+    """Prueba los boards públicos de Ashby, Greenhouse y Lever con slugs derivados del nombre. Devuelve
+    (ats, slug, concluyente): si no encontró nada, `concluyente` dice si todos los portales respondieron (la empresa
+    no tiene portal) o si alguno falló (no se sabe)."""
+    conclusive = True
     for slug in slug_candidates(name):
         for ats, url in _PROBES:
             try:
                 r = http.get(url.format(slug=slug), retries=0)
                 if r.status_code == 200 and (r.json() if ats == "lever" else r.json().get("jobs") is not None):
-                    return ats, slug
+                    return ats, slug, True
+                if r.status_code == 429 or r.status_code >= 500:
+                    conclusive = False
             except Exception:
-                continue
-    return None, None
+                conclusive = False
+    return None, None, conclusive
+
+
+def detect_board(http, name: str) -> tuple[Optional[str], Optional[str]]:
+    ats, slug, _ = probe_board(http, name)
+    return ats, slug
+
+
+def _recent(iso: str, days: int) -> bool:
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - dt < timedelta(days=days)
 
 
 def find_board(conn, http, company: str) -> tuple[Optional[str], Optional[str], bool]:
-    """(ats, slug, está_en_el_registro). Primero el registro de empresas; si no, se prueba por nombre."""
-    row = conn.execute("SELECT ats, slug FROM companies WHERE norm_name = ? AND ats IN (?, ?, ?) AND slug IS NOT NULL",
-                       (norm_company(company), *SUPPORTED)).fetchone()
-    if row:
+    """(ats, slug, está_en_el_registro). Primero el registro de empresas; si no, se prueba por nombre. A una empresa
+    anotada hace poco como "sin portal" no se la vuelve a probar."""
+    row = conn.execute("SELECT ats, slug, status, created_at FROM companies WHERE norm_name = ?", (norm_company(company),)).fetchone()
+    if row and row["ats"] in SUPPORTED and row["slug"]:
         return row["ats"], row["slug"], True
-    ats, slug = detect_board(http, company)
+    if row and row["status"] == "unlisted" and _recent(row["created_at"], UNLISTED_RECHECK_DAYS):
+        return None, None, False
+    ats, slug, conclusive = probe_board(http, company)
+    if not ats and conclusive:
+        from jobhunt.discovery import remember_no_board
+
+        remember_no_board(conn, company)
     return ats, slug, False
 
 
@@ -104,8 +135,19 @@ def resolve_to_company_ats(conn, http, job: dict) -> Resolution:
         jobs = board_jobs(http, ats, slug, job["company"])
     except Exception as e:
         return Resolution("no_board", ats, slug, reason=f"no pude leer el portal {ats}/{slug}: {str(e)[:80]}")
+    from jobhunt.discovery import propose_company, register_company
+
+    seen_on = job.get("primary_source") or job.get("ats") or "otra fuente"
     m = match_job(job["title"], job.get("location") or "", jobs)
+    if (m is not None and _NAMES_ARGENTINA.search(job.get("location") or "")
+            and not role_in_argentina_scope(m.location or "", m.extra or {}, m.source)):
+        # El aviso dice Argentina y el del portal, con el mismo título, es de otro lugar: no es el mismo aviso.
+        m = None
     if m is None:
+        if not registered:
+            # Hay un portal con ese nombre pero sin el aviso: puede ser otra empresa. Decide el candidato.
+            propose_company(conn, job["company"], job.get("segment"), "agregador",
+                            f"hay un portal {ats}/{slug}, pero no tiene «{job['title']}» (visto en {seen_on})", ats=ats, slug=slug)
         return Resolution("not_on_board", ats, slug,
                           reason=f"el aviso no está en el portal {ats} de {job['company']} (puede estar cerrado)")
     apply_url = greenhouse_apply_url(slug, m.extra["job_id"]) if ats == "greenhouse" else (m.apply_url or m.url)
@@ -116,9 +158,24 @@ def resolve_to_company_ats(conn, http, job: dict) -> Resolution:
         extra["job_id"] = m.extra["job_id"]
     conn.execute("UPDATE jobs SET ats = ?, apply_url = ?, extra = ? WHERE id = ?", (ats, apply_url, dumps(extra), job["id"]))
     conn.commit()
-    if not registered:
-        from jobhunt.discovery import propose_company
+    res = Resolution("resolved", ats, slug, apply_url, m.title, location=m.location or "")
+    note = f"«{m.title}» visto en {seen_on} y encontrado en su portal {ats}/{slug}"
+    if resolved_location_problem(res):
+        # El portal ubica el puesto fuera del alcance: no es una empresa que contrate en Argentina por este aviso.
+        if not registered:
+            propose_company(conn, job["company"], job.get("segment"), "agregador", note, ats=ats, slug=slug)
+    else:
+        # Alta automática: el aviso elegible está en el portal de la empresa (la identidad se confirma por el título).
+        res.registered = register_company(conn, job["company"], ats, slug, job.get("segment"), note)
+    return res
 
-        propose_company(conn, job["company"], job.get("segment"), "agregador",
-                        f"portal {ats}/{slug} encontrado al resolver un aviso de {job.get('primary_source') or job.get('ats')}")
-    return Resolution("resolved", ats, slug, apply_url, m.title)
+
+def resolved_location_problem(res: Resolution) -> str:
+    """Motivo para descartar si el portal real de la empresa ubica el puesto fuera del alcance (p. ej. un agregador
+    dice "Anywhere in the World" y Greenhouse dice "Sweden (Remote)"); "" si no hay problema."""
+    from jobhunt.qualify.rules import geo_check
+
+    if res.status != "resolved" or not res.location.strip():
+        return ""
+    geo, why = geo_check(res.location, None, "", {}, res.ats)
+    return f"no elegible: ubicación en el portal de la empresa ({why})" if geo == "not_eligible" else ""

@@ -35,10 +35,11 @@ def registry() -> dict[str, Callable[[], Source]]:
         GetroSource,
         HimalayasSource,
         RemoteOKSource,
-        WeWorkRemotelySource,
         YCSource,
     )
     from jobhunt.sources.hn import HNSource
+    from jobhunt.sources.indeed import IndeedSource
+    from jobhunt.sources.linkedin import LinkedInSource
 
     return {
         "greenhouse": GreenhouseSource,
@@ -49,8 +50,9 @@ def registry() -> dict[str, Callable[[], Source]]:
         "getonbrd": GetOnBoardSource,
         "himalayas": HimalayasSource,
         "remoteok": RemoteOKSource,
-        "weworkremotely": WeWorkRemotelySource,
         "getro": GetroSource,
+        "indeed": IndeedSource,
+        "linkedin": LinkedInSource,
     }
 
 

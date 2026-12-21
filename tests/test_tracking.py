@@ -80,7 +80,7 @@ def test_digest_has_all_sections(cfg, conn):
     conn.commit()
     data = digest.collect(conn, cfg, {"discovery": {"seen": 10, "new": 3}}, ["nota de prueba"])
     html = digest.render(data)
-    for needle in ("Habría enviado", "MODO SOMBRA", "Cola manual (1)", "CAPTCHA", "Hola Ana!", "Acme", "nota de prueba", "Costo LLM"):
+    for needle in ("Habría enviado", "MODO SOMBRA", "Para hacer a mano, de esta pasada (1)", "CAPTCHA", "Hola Ana!", "Acme", "nota de prueba", "Costo LLM"):
         assert needle in html, needle
     assert data["manual"][0]["reason"] == "CAPTCHA"
 
@@ -100,7 +100,8 @@ def test_end_to_end_run_in_shadow(cfg, conn):
     m = FakeMailer()
     c = load_config(root=cfg.root, overrides={**cfg.raw, "sources": {k: k in ("ashby", "himalayas", "getonbrd") for k in cfg.raw["sources"]},
                                               "search_queries": ["solutions engineer"], "gmail": {"sender": m.sender, "digest_to": m.sender},
-                                              "digest": {"hour": 0}, "limits": {**cfg.raw["limits"], "prepare_per_run": 2}})
+                                              "digest": {"hour": 0}, "limits": {**cfg.raw["limits"], "prepare_per_run": 2,
+                                                                                        "max_post_age_hours": 0, "max_prepare_age_days": 0}})   # fixtures con fechas viejas
     stats = run(c, llm_client=claude, mailer=m, filler=filler, http=Http(transport=make_transport()))
     assert stats["discovery"]["new"] > 0
     assert stats["qualify"]["scored"] >= 1

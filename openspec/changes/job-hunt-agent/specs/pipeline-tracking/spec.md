@@ -43,18 +43,28 @@ El sistema SHALL enviar un único seguimiento por email a los 6 días hábiles s
 - **THEN** el sistema cancela el seguimiento
 
 ### Requirement: Digest diario
-El sistema SHALL enviar al candidato un digest diario por email con: respuestas detectadas, envíos del día (o "habría enviado" en modo sombra), cola manual con links y motivos, borradores de LinkedIn, empresas propuestas para el registro, fuentes con errores y métricas de volumen y costo de LLM.
+El sistema SHALL enviar al candidato un digest diario por email con: respuestas detectadas, envíos del día (o "habría enviado" en modo sombra), los ítems que entraron a la cola manual desde el digest anterior con links y motivos, borradores de LinkedIn, empresas propuestas para el registro, fuentes con errores y métricas de volumen y costo de LLM.
+
+El digest MUST NOT repetir ítems de la cola manual que ya salieron en un digest anterior, aunque sigan sin resolver.
 
 #### Scenario: Día con cola manual
-- **WHEN** hay oportunidades en la cola manual
+- **WHEN** entraron oportunidades a la cola manual desde el digest anterior
 - **THEN** el digest las lista ordenadas por segmento y puntaje, con el link para completarlas y el motivo
 
+#### Scenario: Ítem manual de una pasada anterior sin resolver
+- **WHEN** un ítem de la cola manual ya salió en un digest anterior y el candidato no lo resolvió
+- **THEN** el digest siguiente no lo lista ni lo cuenta, y el ítem sigue en la página de pendientes
+
 ### Requirement: Resumen diario por mail
-El sistema SHALL mandar al candidato todos los días a las 13:00 un resumen por email con cada corrida programada del período y su resultado (bien, con errores, falló o no corrió), lo que hizo (avisos nuevos, puntuados, calificados, materiales, envíos, respuestas), lo que no hizo o quedó pendiente (calificados sin preparar y por qué, fuentes con error, cola manual con su antigüedad) y el costo de LLM. El resumen MUST salir aunque las corridas del día hayan fallado, y MUST cubrir desde el último resumen enviado si hubo días sin enviar. Después del resumen el sistema MUST NOT ejecutar corridas programadas hasta el día siguiente, aunque la PC se prenda tarde.
+El sistema SHALL mandar al candidato todos los días a las 13:00 un resumen por email con cada corrida programada del período y su resultado (bien, con errores, falló o no corrió), lo que hizo (avisos nuevos, puntuados, calificados, materiales, envíos, respuestas), lo que no hizo o quedó pendiente (calificados sin preparar y por qué, fuentes con error, los ítems que entraron a la cola manual en el período) y el costo de LLM. El resumen MUST NOT repetir ítems de la cola manual que ya salieron en un resumen anterior, aunque sigan sin resolver. El resumen MUST salir aunque las corridas del día hayan fallado, y MUST cubrir desde el último resumen enviado si hubo días sin enviar. Después del resumen el sistema MUST NOT ejecutar corridas programadas hasta el día siguiente, aunque la PC se prenda tarde.
 
 #### Scenario: Día con una corrida caída y otra que no se hizo
 - **WHEN** la corrida de las 08:00 no se ejecutó porque la PC estaba apagada y la de las 12:00 falló en la preparación
 - **THEN** el resumen de las 13:00 las marca como "falló" (con el error) y "no corrió", y el asunto lo dice
+
+#### Scenario: Ítems manuales de días anteriores
+- **WHEN** quedan sin resolver ítems de la cola manual que ya salieron en un resumen anterior y la corrida de hoy sumó otros nuevos
+- **THEN** el resumen lista y cuenta solo los de hoy
 
 #### Scenario: La PC se prende después del resumen
 - **WHEN** la PC estuvo apagada a las 12:00 y se prende a las 15:00

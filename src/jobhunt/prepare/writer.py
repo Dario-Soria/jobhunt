@@ -45,8 +45,9 @@ EMAIL_SCHEMA = obj({"subject": {"type": "string"}, "body": {"type": "string"}})
 def write_email(llm: LLM, profile: Profile, job: dict, contact: dict, feedback: str = "") -> dict:
     who = f"{contact.get('name') or 'the hiring contact'} ({contact.get('role') or 'role unknown'})"
     prompt = (
-        f"{_ctx(profile, job)}\n\nWrite a short cold email in English to {who} about this exact role. Under 150 words in "
-        "the body. Reference the role by name, connect ONE concrete piece of relevant proof of work from the profile "
+        f"{_ctx(profile, job)}\n\nWrite a short cold email to {who} about this exact role, in the language of the job "
+        "posting (a posting in Spanish gets natural rioplatense Spanish). Under 150 words in the body. Reference the "
+        "role by name, connect ONE concrete piece of relevant proof of work from the profile "
         "(with its link when it has one), and end with a clear ask for a short call. Greet by first name if known. "
         f"Sign as {profile.name} with the LinkedIn URL.{_feedback(feedback)}"
     )
@@ -81,8 +82,8 @@ def write_linkedin_referral(llm: LLM, profile: Profile, job: dict, connection: d
 
 def write_linkedin_note(llm: LLM, profile: Profile, job: dict, person: dict, feedback: str = "") -> dict:
     prompt = (
-        f"{_ctx(profile, job)}\n\nWrite a LinkedIn connection-request note in English to {person.get('name')} "
-        f"({person.get('role') or ''}) at {job['company']} about this role. HARD LIMIT: 280 characters.{_feedback(feedback)}"
+        f"{_ctx(profile, job)}\n\nWrite a LinkedIn connection-request note, in the language of the job posting, "
+        f"to {person.get('name')} ({person.get('role') or ''}) at {job['company']} about this role. HARD LIMIT: 280 characters.{_feedback(feedback)}"
     )
     return llm.json("large", system_prompt(), prompt, MESSAGE_SCHEMA, purpose="write_linkedin_note", max_tokens=2000, effort="medium")
 

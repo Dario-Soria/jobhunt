@@ -64,7 +64,6 @@ ROUTES: list[tuple[str, str, str]] = [
     ("getonbrd.com/api/v0/search/jobs", "getonbrd.json", "application/json"),
     ("himalayas.app/jobs/api/search", "himalayas.json", "application/json"),
     ("remoteok.com/api", "remoteok.json", "application/json"),
-    ("weworkremotely.com/remote-jobs.rss", "wwr.rss", "application/rss+xml"),
     ("ycombinator.com/jobs/role/", "yc_sales.html", "text/html"),
     ("jobs.drivecapital.com/jobs", "getro_drive.html", "text/html"),
 ]
@@ -124,7 +123,7 @@ class FakeClaude:
 
 def default_responder(system: str, prompt: str, kw: dict) -> dict:
     s = system.lower()
-    if "decide whether a remote job posting" in s:
+    if "decide whether a job posting" in s:
         return {"eligible": True, "confidence": "low", "reason": "sin restricciones"}
     if "recruiter. score" in s:
         return {"score": 88, "justification": "Encaje fuerte", "matches": ["agentes"], "gaps": [], "seniority_ok": True,

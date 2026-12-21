@@ -71,6 +71,7 @@ Alternativa descartada: fusionar los puestos en el perfil. Se perderían las fec
 - El título lo arma la plantilla con el nombre de la empresa del aviso, nunca el LLM. Antes se limpia el nombre: se quitan sufijos societarios (Inc, Corp, LLC, Ltd, S.A.) y se normalizan los nombres escritos todo en mayúsculas.
 - El prompt pide 2 o 3 oraciones, permite la primera persona y exige que lo dicho sobre la empresa salga del aviso. Si el aviso no habla de misión ni valores, se apoya en los requisitos del rol.
 - Tope de 60 palabras, verificado en código antes de llamar al juez.
+- Una sola voz: la sección inicial va en primera persona. El cambio anterior al redactor del CV (reglas aprendidas de los rechazos del juez) pedía un resumen sin ningún pronombre; aquí se conserva su objetivo, no mezclar voces, y sus otras cuatro reglas (una fuente por afirmación, misma fuerza de verbo, mismos hechos, tiempo según las fechas). Un chequeo en código rechaza la tercera persona ("he", "his") en la sección inicial y dispara la reescritura.
 
 ### D6. Juez
 La rúbrica de `cv` en `judge.py` suma: el texto inicial nombra algo concreto del aviso y no serviría para otra empresa; sin errores de ortografía; logros sin primera persona. El juez ya recibe el aviso como contexto, así que puede contrastar lo que se afirma de la empresa.

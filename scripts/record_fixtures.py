@@ -7,7 +7,6 @@ from __future__ import annotations
 import html
 import json
 import re
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import httpx
@@ -47,13 +46,6 @@ def main() -> None:
     rok = c.get("https://remoteok.com/api").json()[:6]
     (OUT / "remoteok.json").write_text(json.dumps(rok), encoding="utf-8")
 
-    rss = c.get("https://weworkremotely.com/remote-jobs.rss").text
-    root = ET.fromstring(rss.encode("utf-8"))
-    channel = root.find("channel")
-    for it in channel.findall("item")[5:]:
-        channel.remove(it)
-    (OUT / "wwr.rss").write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
-
     page = c.get("https://www.ycombinator.com/jobs/role/sales/remote").text
     data = json.loads(html.unescape(re.search(r'data-page="([^"]+)"', page).group(1)))
     data["props"]["jobPostings"] = data["props"]["jobPostings"][:4]
@@ -65,7 +57,48 @@ def main() -> None:
     st["jobs"]["found"] = st["jobs"]["found"][:4]
     slim = {"props": {"pageProps": {"initialState": {"jobs": st["jobs"]}}}}
     (OUT / "getro_drive.html").write_text(f'<html><body><script id="__NEXT_DATA__" type="application/json">{json.dumps(slim)}</script></body></html>', encoding="utf-8")
+    record_indeed()
     print("fixtures grabados en", OUT)
+
+
+def record_indeed() -> None:
+    """Una página real de la API GraphQL de Indeed (la que usa JobSpy), recortada y sin cursor de página siguiente.
+    Se busca "sales" en Argentina, de la última semana, para que traiga remotos ("Desde casa") y presenciales."""
+    import jobspy.indeed as mod
+    from jobspy.model import ScraperInput, Site
+
+    pages: list[dict] = []
+    original = mod.check_status
+
+    def spy(resp):
+        original(resp)
+        pages.append(resp.json())
+
+    mod.check_status = spy
+    try:
+        s = mod.Indeed()
+        s.scrape(ScraperInput(site_name=[Site.INDEED], search_term="sales", location="Argentina",
+                              country_indeed="argentina", results_wanted=100, hours_old=24 * 7, verbose=0))
+    finally:
+        mod.check_status = original
+    if s.error or not pages:
+        raise SystemExit(f"Indeed: {s.error or 'sin respuesta'}")
+    data = pages[0]
+    results = data["data"]["jobSearch"]["results"]
+    # Variedad: remotos y presenciales, dentro y fuera de Buenos Aires.
+    def kind(r):
+        loc = (r.get("job") or {}).get("location") or {}
+        return ("casa" in (loc.get("city") or "").lower(), loc.get("admin1Code"))
+    picked, kinds = [], set()
+    for r in results:
+        if kind(r) not in kinds or len(picked) < 4:
+            picked.append(r)
+            kinds.add(kind(r))
+        if len(picked) >= 8:
+            break
+    data["data"]["jobSearch"]["results"] = picked
+    data["data"]["jobSearch"]["pageInfo"]["nextCursor"] = None
+    (OUT / "indeed_graphql.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

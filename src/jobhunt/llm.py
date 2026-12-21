@@ -61,6 +61,7 @@ class LLM:
         self._client = client
         self.small = cfg.get("llm.small_model", "claude-haiku-5-5")
         self.large = cfg.get("llm.large_model", "claude-opus-5-5")
+        self.medium = cfg.get("llm.review_model", "claude-sonnet-5-5")   # segunda opinión de puntajes en el borde
         self.budget = float(cfg.get("llm.daily_budget_usd", 3.0))
         self.prices: dict[str, list[float]] = cfg.get("llm.prices", {}) or {}
         self.use_fallbacks = bool(cfg.get("llm.server_side_fallbacks", True))
@@ -114,7 +115,7 @@ class LLM:
     ) -> dict:
         if self.budget_left() <= 0:
             raise BudgetExceeded(f"tope diario de LLM alcanzado (USD {self.budget:.2f})")
-        model = self.small if tier == "small" else self.large
+        model = {"small": self.small, "medium": self.medium}.get(tier, self.large)
         output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": schema}}
         if effort:
             output_config["effort"] = effort

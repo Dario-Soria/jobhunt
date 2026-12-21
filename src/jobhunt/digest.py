@@ -44,10 +44,13 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
             preview = "\n".join(f"{k}: {v}" for k, v in list(p["fields"].items())[:25])
         d["preview"] = (f"Asunto: {p['subject']}\n\n" if p.get("subject") else "") + preview[:3000]
 
+    # Solo lo que entró a la cola desde el mail anterior: lo de pasadas viejas que quedó sin hacer no se repite
+    # (sigue en la página de pendientes y en `jobhunt queue`).
     manual = q(
         """SELECT m.*, j.company, j.title, j.segment, COALESCE(s.score, '') AS score FROM manual_queue m
            JOIN jobs j ON j.id = m.job_id LEFT JOIN scores s ON s.job_id = j.id
-           WHERE m.resolved = 0 AND j.state != 'closed'"""
+           WHERE m.resolved = 0 AND j.state != 'closed' AND m.created_at >= ?""",
+        (since,),
     )
     manual.sort(key=lambda m: priority_key(m["segment"], m["score"] if isinstance(m["score"], int) else 0))
 
@@ -74,6 +77,9 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
         x["flags"] = loads(x["flags"], [])
         x["sources"] = loads(x["sources"], [])
     proposed = q("SELECT * FROM companies WHERE status = 'proposed' ORDER BY created_at DESC")
+    from jobhunt.discovery import recent_auto_companies
+
+    auto_companies = recent_auto_companies(conn, since)
     last_run = conn.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     sources = q("SELECT source, fetched, error FROM source_runs WHERE run_id = ?", (last_run["id"],)) if last_run else []
 
@@ -88,7 +94,7 @@ def collect(conn: sqlite3.Connection, cfg: Config, run_stats: Optional[dict] = N
     shadow_channels = [c for c in ("email", "ats") if cfg.shadow(c)]
     data = dict(
         since=since, until=now_iso(), replies=replies, deliveries=deliveries, manual=manual, linkedin=linkedin,
-        qualified=qualified, pending=pending, proposed=proposed, sources=sources, metrics=metrics, notes=notes or [],
+        qualified=qualified, pending=pending, proposed=proposed, auto_companies=auto_companies, sources=sources, metrics=metrics, notes=notes or [],
         shadow_any=bool(shadow_channels), shadow_channels=shadow_channels, stop_active=cfg.path("stop_file").exists(),
     )
     n_attention = len(replies) + len(manual)
@@ -106,7 +112,7 @@ def to_text(data: dict) -> str:
     lines = [data["subject"], ""]
     for r in data["replies"]:
         lines.append(f"RESPUESTA: {r['company']} — {r['title']} {r['url']}")
-    lines.append(f"Cola manual: {len(data['manual'])}")
+    lines.append(f"Para hacer a mano (de esta pasada): {len(data['manual'])}")
     for m in data["manual"]:
         lines.append(f"  #{m['id']} {m['company']} — {m['title']} [{m['reason']}] {m['link']}")
     lines.append(f"Calificadas nuevas: {len(data['qualified'])}")
