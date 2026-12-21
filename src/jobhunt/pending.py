@@ -14,6 +14,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from jobhunt.config import Config
 from jobhunt.db import loads
 from jobhunt.deliver.ats_forms import SUPPORTED_ATS
+from jobhunt.prepare import cv as cvmod
 from jobhunt.profile import Profile
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -58,7 +59,8 @@ def collect(conn: sqlite3.Connection, cfg: Config, profile: Profile) -> dict:
     for r in rows:
         r = dict(r)
         cv = _latest(conn, r["job_id"], "cv")
-        cv_path = cv["path"] if cv and cv.get("path") and Path(cv["path"]).exists() else ""
+        cv_stale = bool(cv) and not cvmod.is_current(cv)  # formato anterior: no se ofrece, se regenera al preparar
+        cv_path = cv["path"] if cv and not cv_stale and cv.get("path") and Path(cv["path"]).exists() else ""
         drafts = []
         for kind, label in (("email", "Email"), ("linkedin_referral", "Pedido de referido (LinkedIn)"),
                             ("linkedin_note", "Nota de conexión (LinkedIn)")):
@@ -69,6 +71,7 @@ def collect(conn: sqlite3.Connection, cfg: Config, profile: Profile) -> dict:
         items.append({
             **r,
             "cv_path": cv_path,
+            "cv_stale": cv_stale,
             "cv_uri": Path(cv_path).as_uri() if cv_path else "",
             "answers": _answers(conn, r["job_id"]),
             "drafts": drafts,

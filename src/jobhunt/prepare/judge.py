@@ -1,6 +1,7 @@
 """Juez LLM con rúbrica y un único reintento (design D7)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -33,7 +34,17 @@ LIMITS = {
     "linkedin_referral": "Under 120 words; includes the job URL; easy to decline.",
     "linkedin_note": "At most 300 characters.",
     "followup": "Under 70 words.",
-    "cv": "Headline and summary only restate profile facts.",
+    "cv": (
+        "This is a resume. The opening section is printed under the heading 'Why <company> should hire me'. Reject if: "
+        "(a) the opening section does not reference something concrete from this job posting, or could be sent unchanged "
+        "to a different company; (b) it states anything about the company (mission, values, product, customers) that the "
+        "job posting does not say; (c) there is any spelling or typing error anywhere, naming the word; (d) any experience "
+        "or project bullet is written in the first person (I, my, we, our), quoting the bullet. First person IS allowed in "
+        "the opening section; (e) the Skills line lists anything that is not a technology, tool, language, platform or "
+        "technical domain: a company name, a process, a methodology, a soft skill or a job function, naming each item. "
+        "Bullets and certifications are copied from the profile: do not reject them for being generic, and do not ask for "
+        "the opening section to mention more of them."
+    ),
 }
 
 
@@ -74,6 +85,13 @@ def hard_checks(kind: str, text: str) -> list[str]:
         problems.append(f"la nota tiene {len(text)} caracteres (máximo 300)")
     if kind == "followup" and words > 90:
         problems.append(f"el seguimiento tiene {words} palabras (máximo 70)")
+    if kind == "cv":
+        m = re.search(r"^Opening section \(heading: [^\n]*?\): (.*)$", text, re.M)
+        n = len(m.group(1).split()) if m else 0
+        if n == 0:
+            problems.append("falta el texto de la sección inicial del CV")
+        elif n > 60:
+            problems.append(f"la sección inicial del CV tiene {n} palabras (máximo 60)")
     if "[" in text and "]" in text and any(p in text for p in ("[Name]", "[Company]", "[name]", "[company]")):
         problems.append("quedó un placeholder sin completar")
     return problems

@@ -85,6 +85,74 @@ def open_text_questions(profile: Profile, questions: list[dict]) -> list[str]:
     return out
 
 
+def prepare_cv(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM, job: dict) -> bool:
+    """Genera, juzga y compila el CV de una página. Si no queda aprobado, lo deja en la cola manual. Devuelve si sirve."""
+    cv_data_box: dict = {}
+
+    def gen_cv(feedback: str) -> str:
+        sel = cvmod.select_content(llm, profile, job, feedback)
+        data = cvmod.build_cv_data(profile, sel, job["company"])
+        cv_data_box["data"] = data
+        return cvmod.cv_text(data)
+
+    cv_text, cv_v, cv_attempts = generate_with_judge(gen_cv, lambda text: judge(llm, profile, job, "cv", text), "cv")
+    data = cv_data_box["data"]
+    det = cvmod.unsupported_cv_facts(profile, data)
+    if det:
+        cv_v = Verdict(False, cv_v.problems + det, cv_v.unsupported)
+    pdf_path, cv_reason = "", "CV rechazado por el juez"
+    if cv_v.approved:
+        # Una sola página, comprobada sobre el documento compilado; si sobra, se recorta lo menos relevante.
+        pdf, data, pages = cvmod.render_one_page(profile, data, cfg.data_dir / "cvs" / cvmod.cv_filename(profile, job))
+        if pdf is None:
+            cv_reason = "el CV no entra en una página"
+            cv_v = Verdict(False, cv_v.problems + [f"{cv_reason}: ocupa {pages} páginas después de todos los recortes"],
+                           cv_v.unsupported)
+        else:
+            pdf_path = str(pdf)
+    save_material(conn, job["id"], "cv", json.dumps(data, ensure_ascii=False), cv_v, cv_attempts, path=pdf_path)
+    if not cv_v.approved:
+        enqueue_manual(conn, job["id"], "ats", cv_reason, job.get("apply_url") or job.get("url"), cv_v.notes)
+    return cv_v.approved
+
+
+def stale_cv_jobs(conn: sqlite3.Connection) -> list[dict]:
+    """Postulaciones todavía sin enviar cuyo CV guardado es de un formato anterior (design D11)."""
+    rows = conn.execute(
+        """SELECT j.*, s.score FROM jobs j LEFT JOIN scores s ON s.job_id = j.id
+           WHERE j.state = 'prepared'
+              OR (j.state = 'manual' AND EXISTS (SELECT 1 FROM manual_queue q WHERE q.job_id = j.id AND q.resolved = 0))""")
+    out = []
+    for r in rows:
+        m = conn.execute("SELECT content FROM materials WHERE job_id = ? AND kind = 'cv' ORDER BY id DESC LIMIT 1",
+                         (r["id"],)).fetchone()
+        if m is not None and not cvmod.is_current(dict(m)):
+            out.append(dict(r))
+    return out
+
+
+def refresh_stale_cvs(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM, jobs: list[dict]) -> dict:
+    """Vuelve a generar, con el formato vigente, el CV de las postulaciones pendientes que tenían uno anterior."""
+    out = {"refreshed": 0, "rejected": 0, "failed": []}
+    for job in jobs:
+        try:
+            ok = prepare_cv(conn, cfg, profile, llm, job)
+        except BudgetExceeded:
+            break
+        except Exception as e:  # una que falla no frena a las demás; el CV viejo sigue sin poder usarse
+            msg = str(e).splitlines()[0] if str(e) else type(e).__name__
+            log.error("error regenerando el CV de %s — %s: %s\n%s", job["company"], job["title"], msg, traceback.format_exc())
+            out["failed"].append(f"{job['company']} — {job['title']}: {msg}"[:300])
+            continue
+        if ok:
+            out["refreshed"] += 1
+        else:
+            out["rejected"] += 1
+            if job["state"] == "prepared":
+                transition(conn, job["id"], "manual", "CV regenerado y rechazado")
+    return out
+
+
 def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM, http: Http, job: dict) -> str:
     """Devuelve el nuevo estado: prepared | manual."""
     review = lambda kind, recipient="": (lambda text: judge(llm, profile, job, kind, text, recipient))  # noqa: E731
@@ -93,26 +161,7 @@ def prepare_job(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LL
     contacts = discover_contacts(conn, http, job, verify_smtp=bool(cfg.get("contacts.verify_smtp", True)))
 
     # 2) CV adaptado.
-    cv_data_box: dict = {}
-
-    def gen_cv(feedback: str) -> str:
-        sel = cvmod.select_content(llm, profile, job, feedback)
-        data = cvmod.build_cv_data(profile, sel)
-        cv_data_box["data"] = data
-        return f"Headline: {data['headline']}\nSummary: {data['summary']}\nSkills: {', '.join(data['skills'])}"
-
-    cv_text, cv_v, cv_attempts = generate_with_judge(gen_cv, review("cv"), "cv")
-    data = cv_data_box["data"]
-    det = cvmod.unsupported_cv_facts(profile, data)
-    if det:
-        cv_v = Verdict(False, cv_v.problems + det, cv_v.unsupported)
-    pdf_path = ""
-    if cv_v.approved:
-        pdf = cvmod.render_pdf(cvmod.render_html(profile, data), cfg.data_dir / "cvs" / cvmod.cv_filename(profile, job))
-        pdf_path = str(pdf)
-    save_material(conn, job["id"], "cv", json.dumps(data, ensure_ascii=False), cv_v, cv_attempts, path=pdf_path)
-    if not cv_v.approved:
-        enqueue_manual(conn, job["id"], "ats", "CV rechazado por el juez", job.get("apply_url") or job.get("url"), cv_v.notes)
+    if not prepare_cv(conn, cfg, profile, llm, job):
         return "manual"
 
     # 3) Respuestas: preguntas reales del ATS (Greenhouse) o genéricas reutilizables.
@@ -176,11 +225,23 @@ def prepare_qualified(conn: sqlite3.Connection, cfg: Config, profile: Profile, l
     waiting = [j for j in jobs if recent_company_contact(conn, j["company_norm"], j["id"], days)]
     stats["waiting_cooldown"] = len(waiting)
     jobs = [j for j in jobs if j not in waiting]
-    if not jobs:
+    stale = stale_cv_jobs(conn)
+    if not jobs and not stale:
         return stats
     if llm is None or not llm.available():
         stats["skipped_no_llm"] = len(jobs)
+        if stale:
+            stats["cv_stale_pending"] = len(stale)
         return stats
+    # Antes de gastar en el LLM: si el CV no se puede compilar (falta Typst o la fuente), la etapa falla con un
+    # mensaje claro y se avisa, en vez de fallar aviso por aviso.
+    cvmod.check_toolchain(profile)
+    if stale:
+        res = refresh_stale_cvs(conn, cfg, profile, llm, stale)
+        stats["cv_refreshed"], stats["cv_refresh_rejected"] = res["refreshed"], res["rejected"]
+        if res["failed"]:
+            stats["errors"] += len(res["failed"])
+            stats.setdefault("failed", []).extend(res["failed"])
     jobs.sort(key=lambda j: priority_key(j["segment"], j["score"]))
     cap = int(cfg.get("limits.prepare_per_run", 0)) or 2 * int(cfg.get("limits.applications_per_day", 10))
     for job in jobs[:cap]:

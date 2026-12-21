@@ -50,7 +50,7 @@ def test_aggregator_job_resolves_to_greenhouse_embed(cfg, conn):
 def test_resolved_job_is_filled_instead_of_manual(cfg, conn):
     job = _job(conn, sid="h2", company="Acme", title="Senior Applied AI Engineer", ats="himalayas",
                apply_url="https://himalayas.app/x")
-    conn.execute("INSERT INTO materials(job_id, kind, path, judge_ok, created_at) VALUES (?, 'cv', 'cv.pdf', 1, 'now')", (job["id"],))
+    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{\"format\": 2}', 'cv.pdf', 1, 'now')", (job["id"],))
     conn.commit()
     filler = FakeFiller()
     assert deliver_ats(conn, cfg, None, None, job, filler, http=_http()) == "shadow"

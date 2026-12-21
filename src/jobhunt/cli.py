@@ -102,6 +102,12 @@ def _queue_fill(cfg, conn, qid: int) -> int:
     if not cv or not cv.get("path"):
         print(f"#{qid}: no hay un CV aprobado para esta postulación")
         return 1
+    from jobhunt.prepare import cv as cvmod
+
+    if not cvmod.is_current(cv):
+        print(f"#{qid}: el CV guardado es del formato anterior y no se usa. Se genera de nuevo en la próxima corrida "
+              "(o ahora: jobhunt run --stages prepare)")
+        return 1
     answers = {a["question"]: a["answer"] for a in pending._answers(conn, job["id"])}
     profile = load_profile(cfg.data_dir / "profile.yaml")
     shot = cfg.data_dir / "screenshots" / f"{job['id']}_{re.sub(r'[^A-Za-z0-9]+', '_', job['company'])[:30]}_manual.png"

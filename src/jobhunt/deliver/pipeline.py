@@ -16,6 +16,7 @@ from jobhunt.deliver.browser import has_open_tab, reconcile_tabs, record_open_ta
 from jobhunt.deliver.resolve import resolve_to_company_ats
 from jobhunt.deliver.email_send import record_delivery, send_email
 from jobhunt.llm import LLM
+from jobhunt.prepare import cv as cvmod
 from jobhunt.prepare import writer
 from jobhunt.prepare.judge import generate_with_judge, judge
 from jobhunt.prepare.pipeline import enqueue_manual
@@ -63,6 +64,8 @@ def deliver_ats(conn, cfg: Config, profile: Profile, llm: Optional[LLM], job: di
     cv = _material(conn, job["id"], "cv")
     if not cv or not cv.get("path") or not cv.get("judge_ok"):
         return "blocked:judge"
+    if not cvmod.is_current(cv):
+        return "blocked:cv_format"  # CV de un formato anterior: no se envía; la etapa de preparación lo regenera
     ans_m = _material(conn, job["id"], "answers")
     answers = {}
     if ans_m and ans_m.get("judge_ok"):
@@ -123,6 +126,8 @@ def deliver_email(conn, cfg: Config, job: dict, mailer) -> str:
         enqueue_manual(conn, job["id"], "email", "Gmail no configurado", f"mailto:{contact['email']}", m["content"][:500])
         return "manual"
     cv = _material(conn, job["id"], "cv")
+    if cv and cv.get("path") and not cvmod.is_current(cv):
+        return "blocked:cv_format"  # nunca se adjunta un CV de un formato anterior
     attachments = [Path(cv["path"])] if cv and cv.get("path") and Path(cv["path"]).exists() else []
     res = send_email(conn, job, mailer, to=contact["email"], material=m["content"], shadow=g.shadow, attachments=attachments)
     return res["status"]

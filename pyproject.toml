@@ -19,10 +19,11 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "dnspython>=2.6",
   "jinja2>=3.1",
+  "typst==0.15.2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pypdf>=4"]
 
 [project.scripts]
 jobhunt = "jobhunt.cli:main"
@@ -31,7 +32,7 @@ jobhunt = "jobhunt.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jobhunt = ["templates/*.html", "templates/*.j2"]
+jobhunt = ["templates/*.html", "templates/*.j2", "templates/*.typ", "templates/*.LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
