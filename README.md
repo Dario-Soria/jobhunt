@@ -19,6 +19,16 @@ $env:PLAYWRIGHT_BROWSERS_PATH = ".playwright-browsers"; .\.venv\Scripts\python -
 copy config.example.yaml config.yaml
 ```
 
+En macOS corre igual, lanzado a mano (las tareas programadas y el acceso directo del escritorio son solo de Windows). El entorno va en otra carpeta para no pisar el de Windows:
+
+```bash
+python3 -m venv .venv-mac
+.venv-mac/bin/python -m pip install -e ".[dev]"
+PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers .venv-mac/bin/python -m playwright install chromium
+```
+
+Los comandos son los mismos, con `.venv-mac/bin/jobhunt` en lugar de `.\.venv\Scripts\python -m jobhunt`. La clave de Claude y la de Gmail quedan en el Llavero de macOS. No corras el agente en dos computadoras con copias distintas de `data/`: cada copia ignora lo que envió la otra y podés postular dos veces a la misma empresa.
+
 ### 1. Perfil (`data/profile.yaml`)
 
 Es la **única fuente de hechos**: el agente nunca escribe nada que no esté acá. Partí de `profile.example.yaml`. Después validalo:

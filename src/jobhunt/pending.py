@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -103,7 +104,11 @@ def write_page(conn: sqlite3.Connection, cfg: Config, profile: Profile) -> Path:
 
 
 def open_page(path: Path) -> None:
-    os.startfile(str(path))  # navegador predeterminado
+    """Abre la página en el navegador predeterminado."""
+    if os.name == "nt":
+        os.startfile(str(path))
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(path)], check=False, timeout=30)
 
 
 def desktop_dir() -> Path:

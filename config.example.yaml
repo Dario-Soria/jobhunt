@@ -178,7 +178,7 @@ browser:
   # chrome: usa el Chrome instalado como proceso aparte; si un formulario va a la cola manual (CAPTCHA, campo
   # sensible), la pestaña queda abierta y precargada para que la termines. chromium: el navegador de Playwright.
   engine: chrome
-  chrome_path: ""                 # vacío = ubicaciones estándar de Windows
+  chrome_path: ""                 # vacío = ubicación estándar de Chrome en Windows o macOS
   chrome_profile_dir: data/chrome-profile
   cdp_port: 9223                  # depuración remota, solo en 127.0.0.1
   # Opciones del navegador de Playwright (engine: chromium, o si Chrome no arranca):

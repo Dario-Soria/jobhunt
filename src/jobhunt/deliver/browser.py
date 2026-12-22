@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -22,11 +23,18 @@ log = logging.getLogger("jobhunt")
 
 TAB_PREFIX_RE = re.compile(r"^\[JH \d+\]\s*")
 
-_CANDIDATES = [
-    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
-    Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
-]
+def _candidates() -> list[Path]:
+    """Ubicaciones estándar del Chrome instalado, según el sistema."""
+    if sys.platform == "darwin":
+        app = "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        return [Path("/") / app, Path.home() / app]
+    if os.name == "nt":
+        return [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+        ]
+    return [Path(p) for p in ("/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome")]
 
 MARK_JS = r"""
 ([prefix, header, items, footer, idxs]) => {
@@ -59,7 +67,7 @@ MARK_JS = r"""
 
 def chrome_executable(cfg) -> Optional[Path]:
     custom = cfg.get("browser.chrome_path") or ""
-    for p in ([Path(custom)] if custom else []) + _CANDIDATES:
+    for p in ([Path(custom)] if custom else []) + _candidates():
         if p and p.is_file():
             return p
     return None
@@ -91,9 +99,13 @@ def ensure_chrome(cfg) -> Optional[str]:
     profile.mkdir(parents=True, exist_ok=True)
     args = [str(exe), f"--remote-debugging-port={int(cfg.get('browser.cdp_port', 9223))}", f"--user-data-dir={profile}",
             "--no-first-run", "--no-default-browser-check", *(cfg.get("browser.chrome_args") or []), "about:blank"]
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    # Proceso aparte: tiene que seguir abierto cuando termina la corrida.
+    if os.name == "nt":
+        detach = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    else:
+        detach = {"start_new_session": True}
     try:
-        subprocess.Popen(args, creationflags=flags, close_fds=True,
+        subprocess.Popen(args, close_fds=True, **detach,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
         log.warning("no pude abrir Chrome (%s); uso el navegador de Playwright", e)
