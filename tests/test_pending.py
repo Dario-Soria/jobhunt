@@ -9,13 +9,16 @@ from jobhunt.deliver.email_send import record_delivery
 from jobhunt.prepare.pipeline import enqueue_manual
 from tests.test_delivery import _job
 from tests.test_tabs import FORM, chrome_cfg  # noqa: F401  (fixture)
+from jobhunt.prepare.cv import FORMAT as _CV_FORMAT
+
+CURRENT_CV = json.dumps({"format": _CV_FORMAT})  # sigue al generador al subir FORMAT
 
 
 def _pending_job(conn, tmp_path, **kw):
     job = _job(conn, **kw)
     cv = tmp_path / f"cv_{job['id']}.pdf"
     cv.write_bytes(b"%PDF-1.4\n")
-    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{\"format\": 2}', ?, 1, 'now')", (job["id"], str(cv)))
+    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', ?, ?, 1, 'now')", (job["id"], CURRENT_CV, str(cv)))
     conn.execute("INSERT INTO materials(job_id, kind, content, judge_ok, created_at) VALUES (?, 'answers', ?, 1, 'now')",
                  (job["id"], json.dumps([{"question": "Why us?", "answer": "Because <script>alert(1)</script> I built agents."}])))
     conn.commit()

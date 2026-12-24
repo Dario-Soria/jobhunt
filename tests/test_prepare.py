@@ -124,6 +124,90 @@ def test_projects_and_certifications_follow_relevance_order(profile):
     assert data["certifications"] == ["Certification 5", "Certification 2", "Certification 0"]
 
 
+# ---- logros de proyectos según el aviso (design D12)
+
+def test_project_bullets_follow_the_relevance_order_for_the_job(profile):
+    p = _long_profile(profile)
+    sel = {"project_order": [1, 0], "project_bullets": [{"project_index": 1, "bullet_indices": [2, 99, 0, 1]},
+                                                        {"project_index": 0, "bullet_indices": [1]}]}
+    data = cvmod.build_cv_data(p, sel)
+    texts = lambda i: [b.text for b in p.projects[i].bullets]
+    assert data["projects"][0]["bullets"] == [texts(1)[2], texts(1)[0]]  # el más relevante primero; el tope corta el resto
+    assert data["projects"][1]["bullets"] == [texts(0)[1]]
+    assert cvmod.trim(data, 1)["projects"][0]["bullets"] == [texts(1)[2]]  # el recorte conserva el más relevante
+    assert cvmod.unsupported_cv_facts(p, data) == []
+
+
+def test_project_focus_trims_experience_before_projects(profile):
+    p = _long_profile(profile)
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "projects", "skills": [f"Skill {i}" for i in range(20)]}, "Vapi")
+
+    def shape(d):
+        return ([len(e["bullets"]) for e in d["experience"]], [len(pr["bullets"]) for pr in d["projects"]],
+                len(d["skills"]), len(d["certifications"]))
+
+    steps = cvmod.trim_steps(data)
+    assert steps is cvmod.PROJECT_FOCUS_STEPS
+    assert [shape(cvmod.trim(data, n)) for n in range(len(steps) + 1)] == [
+        ([4, 3, 1], [2, 2], 12, 3),
+        ([3, 3, 1], [2, 2], 12, 3),   # 1. puesto más reciente: 4 a 3
+        ([3, 3, 1], [2, 2], 9, 3),    # 2. habilidades: 12 a 9
+        ([3, 2, 1], [2, 2], 9, 3),    # 3. bloque agrupado: 3 a 2
+        ([3, 2, 1], [2, 2], 9, 1),    # 4. una sola certificación
+        ([2, 2, 1], [2, 2], 9, 1),    # 5. puesto más reciente: 3 a 2
+        ([2, 1, 1], [2, 2], 9, 1),    # 6. un logro por empresa anterior
+        ([2, 1, 1], [2, 1], 9, 1),    # 7. recién acá los proyectos: un logro en el menos relevante
+        ([2, 1, 1], [1, 1], 9, 1),    # 8. un logro por proyecto
+        ([2, 1, 1], [1], 9, 1),       # 9. un solo proyecto
+    ]
+    last = cvmod.trim(data, len(steps))
+    assert [e["company"] for e in last["experience"]] == ["DevRev", "Fortra", "Tango/04"]  # nunca quita una empresa
+
+
+def test_unknown_focus_uses_the_default_ladder(profile):
+    data = cvmod.build_cv_data(profile, {"why_hire": WHY, "focus": "certifications"}, "Vapi")
+    assert data["focus"] == "experience" and cvmod.trim_steps(data) is cvmod.TRIM_STEPS
+    assert cvmod.trim_steps({}) is cvmod.TRIM_STEPS  # CV guardado antes de que existiera el foco
+
+
+def test_selection_must_order_the_bullets_of_every_shown_project(profile):
+    p = _long_profile(profile)
+    full = {"project_order": [3, 1], "focus": "projects",
+            "project_bullets": [{"project_index": 3, "bullet_indices": [1, 0]}, {"project_index": 1, "bullet_indices": [0]}]}
+    assert cvmod.selection_problems(p, full) == []
+    partial = {**full, "project_bullets": [{"project_index": 3, "bullet_indices": [1]}, {"project_index": 1, "bullet_indices": [99]}]}
+    assert cvmod.selection_problems(p, partial) == ["project_bullets no ordena los logros del proyecto 1 (Project 1)"]
+    assert len(cvmod.selection_problems(p, {"project_order": [3, 1]})) == 3  # dos proyectos sin orden y sin foco
+
+
+def test_incomplete_selection_is_asked_again_once(cfg, conn, profile):
+    prompts = []
+
+    def responder(system, prompt, kw):
+        out = default_responder(system, prompt, kw)
+        if "tailor a one-page resume" in system.lower():
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                out = {**out, "project_bullets": []}
+        return out
+
+    sel = cvmod.select_content(LLM(cfg, conn, client=FakeClaude(responder)), profile, {"company": "Vapi", "title": "SE"})
+    assert len(prompts) == 2 and "project_bullets no ordena" in prompts[1]
+    assert cvmod.selection_problems(profile, sel) == []
+
+
+def test_cv_with_unordered_project_bullets_is_not_sent(cfg, conn, profile, http):
+    def responder(system, prompt, kw):
+        out = default_responder(system, prompt, kw)
+        return {**out, "project_bullets": []} if "tailor a one-page resume" in system.lower() else out
+
+    job = _qualified_job(conn)
+    state = prepare_job(conn, cfg, profile, LLM(cfg, conn, client=FakeClaude(responder)), http, job)
+    assert state == "manual"
+    q = conn.execute("SELECT details FROM manual_queue WHERE job_id = ?", (job["id"],)).fetchone()
+    assert "project_bullets no ordena" in q["details"]
+
+
 # ---- sección inicial (design D5)
 
 def test_company_name_is_cleaned_for_the_heading():

@@ -119,6 +119,16 @@ Regla para el futuro: todo cambio a las reglas de formato o contenido del CV sub
 
 Alternativa descartada: regenerar los PDF a mano una vez. No cubre el próximo cambio de reglas.
 
+### D12. Logros de proyectos según el aviso
+Problema detectado con un aviso de generación de video: el logro que respondía al requisito principal era el segundo de un proyecto. El generador tomaba los dos primeros logros de cada proyecto en el orden del perfil, y el primer paso de la escalera de D2 dejaba uno solo, así que ese logro se perdía.
+
+- La selección trae `project_bullets`: para cada proyecto, los índices de sus logros ordenados por relevancia, igual que `experience_bullets`. `build_cv_data` copia en ese orden; los topes y el recorte quitan desde el final.
+- La selección trae `focus` (`experience` o `projects`): qué sección tiene la evidencia principal para el aviso. Con `projects` se usa otra escalera: puesto más reciente a 3, habilidades a 9, bloque agrupado a 2, certificaciones a 1, puesto más reciente a 2, un logro por empresa anterior, y recién entonces un logro en el proyecto menos relevante, un logro por proyecto y un solo proyecto. Un foco desconocido o ausente usa la escalera de D2.
+- `selection_problems` comprueba sin LLM que la selección ordena los logros de cada proyecto que se muestra y que trae el foco. Si falta, se pide una vez más; si sigue faltando, el CV se rechaza y va a la cola manual, en vez de caer en silencio al orden del perfil.
+- Sube `FORMAT` a 3: los CV pendientes se regeneran con la regla nueva (D11).
+
+Qué sigue dependiendo del LLM: cuál logro es el más relevante y cuál es el foco. El código garantiza que la elección exista y que se respete.
+
 ## Risks / Trade-offs
 
 - [La fuente no está instalada y Typst usa otra sin avisar, cambiando el corte de página] → la comprobación de D2 corre en la misma máquina que genera el PDF; una fuente faltante es un error de compilación (D1), no un reemplazo silencioso.
