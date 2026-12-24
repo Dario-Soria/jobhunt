@@ -89,11 +89,12 @@ def prepare_cv(conn: sqlite3.Connection, cfg: Config, profile: Profile, llm: LLM
         sel = cvmod.select_content(llm, profile, job, feedback)
         data = cvmod.build_cv_data(profile, sel, job["company"])
         cv_data_box["data"] = data
+        cv_data_box["selection_problems"] = cvmod.selection_problems(profile, sel)
         return cvmod.cv_text(data)
 
     cv_text, cv_v, cv_attempts = generate_with_judge(gen_cv, lambda text: judge(llm, profile, job, "cv", text), "cv")
     data = cv_data_box["data"]
-    det = cvmod.unsupported_cv_facts(profile, data)
+    det = cvmod.unsupported_cv_facts(profile, data) + cv_data_box["selection_problems"]
     if det:
         cv_v = Verdict(False, cv_v.problems + det, cv_v.unsupported)
     pdf_path, cv_reason = "", "CV rechazado por el juez"

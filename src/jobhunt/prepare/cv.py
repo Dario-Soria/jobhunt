@@ -22,7 +22,7 @@ log = logging.getLogger("jobhunt")
 
 # Versión del formato del CV. Sube cada vez que cambian las reglas de formato o contenido: un CV guardado con otra
 # versión no se envía ni se ofrece para postular a mano, y se vuelve a generar (design D11).
-FORMAT = 2
+FORMAT = 3
 
 # Topes de partida (design D3). La escalera de recortes (TRIM_STEPS) solo actúa si el PDF pasa de una página.
 MAX_RECENT_BULLETS = 4      # puesto o bloque más reciente
@@ -42,6 +42,11 @@ SELECTION_SCHEMA = obj(
             "items": obj({"experience_index": {"type": "integer"}, "bullet_indices": {"type": "array", "items": {"type": "integer"}}}),
         },
         "project_order": {"type": "array", "items": {"type": "integer"}},
+        "project_bullets": {
+            "type": "array",
+            "items": obj({"project_index": {"type": "integer"}, "bullet_indices": {"type": "array", "items": {"type": "integer"}}}),
+        },
+        "focus": {"type": "string", "enum": ["experience", "projects"]},
         "skills": {"type": "array", "items": {"type": "string"}},
         "certification_order": {"type": "array", "items": {"type": "integer"}},
     }
@@ -49,7 +54,7 @@ SELECTION_SCHEMA = obj(
 
 SYSTEM = (
     "You tailor a one-page resume to a job WITHOUT inventing anything. You may only (1) reorder and select bullets by "
-    "their indices, (2) reorder projects by index, (3) choose and order skills from the allowed list, (4) order "
+    "their indices, (2) reorder projects by index and order each project's bullets by index, (3) choose and order skills from the allowed list, (4) order "
     "certifications by index, and (5) write `why_hire`: the opening section of the resume, printed under the heading "
     "'Why <company> should hire me'. `why_hire` is 2-3 sentences and at most 60 words, in English, first person "
     "allowed. It must connect one or two concrete facts from the candidate profile with something THIS job posting says "
@@ -64,6 +69,9 @@ SYSTEM = (
     "project where the profile states it (e.g. a region mentioned for one role must not be attached to another). Roles "
     "with a past end date are former roles: use the past tense. Never state or promise availability, start dates, "
     "relocation, salary or visa status. "
+    "`focus` says which section carries the strongest evidence for THIS job and therefore loses content last when "
+    "the resume has to be shortened to one page: 'projects' when what the posting requires most is shown mainly by "
+    "the projects, 'experience' otherwise. "
     "Rules for `why_hire`, each one a reason reviewers reject it: "
     "(a) One voice: first person throughout ('I built...'), never the third person (he, she, his, her) and never the "
     "candidate's name. "
@@ -146,12 +154,38 @@ def select_content(llm: LLM, profile: Profile, job: dict, feedback: str = "") ->
         f"<profile>\n{_indexed_profile(profile)}\n</profile>\n\n<job>\nCompany: {job['company']}\nTitle: {job['title']}\n"
         f"{(job.get('description') or '')[:12000]}\n</job>\n\n"
         "Return experience_bullets for EVERY experience index (bullet indices ordered most relevant first; the resume "
-        "keeps only the first few), project_order with every project index (most relevant first), certification_order "
+        "keeps only the first few), project_order with every project index (most relevant first), project_bullets for "
+        "EVERY project index (bullet indices ordered most relevant first; the resume keeps only the first one or two), "
+        "focus, certification_order "
         "with every certification index (most relevant first), 10-12 skills (most relevant first) and why_hire."
     )
     if feedback:
         prompt += f"\n\nA reviewer rejected the previous version. Fix these problems:\n{feedback}"
-    return llm.json("large", SYSTEM, prompt, SELECTION_SCHEMA, purpose="cv_select", max_tokens=6000, effort="medium")
+    sel = llm.json("large", SYSTEM, prompt, SELECTION_SCHEMA, purpose="cv_select", max_tokens=6000, effort="medium")
+    missing = selection_problems(profile, sel)
+    if missing:  # un solo reintento; si sigue incompleta, el CV se rechaza (ver prepare/pipeline.py)
+        prompt += "\n\nYour previous answer was incomplete. Fix these problems:\n" + "\n".join(missing)
+        sel = llm.json("large", SYSTEM, prompt, SELECTION_SCHEMA, purpose="cv_select", max_tokens=6000, effort="medium")
+    return sel
+
+
+def selection_problems(profile: Profile, sel: dict) -> list[str]:
+    """Chequeo determinista: la selección ordena por relevancia los logros de cada proyecto que se muestra y dice el foco.
+
+    Sin ese orden el CV mostraría los primeros logros del perfil, sean o no los que pide el aviso.
+    """
+    n = len(profile.projects)
+    shown = (_ordered(sel.get("project_order"), n) + list(range(n)))[:MAX_PROJECTS]
+    shown = list(dict.fromkeys(shown))[:MAX_PROJECTS]
+    ordered = {item.get("project_index") for item in sel.get("project_bullets") or []
+               if isinstance(item, dict) and isinstance(item.get("project_index"), int)
+               and 0 <= item["project_index"] < n
+               and _ordered(item.get("bullet_indices"), len(profile.projects[item["project_index"]].bullets))}
+    problems = [f"project_bullets no ordena los logros del proyecto {i} ({profile.projects[i].name})"
+                for i in shown if profile.projects[i].bullets and i not in ordered]
+    if sel.get("focus") not in TRIM_LADDERS:
+        problems.append("falta `focus` (experience o projects)")
+    return problems
 
 
 def clean_company_name(name: str) -> str:
@@ -190,9 +224,19 @@ def build_cv_data(profile: Profile, sel: dict, company: str = "") -> dict:
 
     order = _ordered(sel.get("project_order"), len(profile.projects))
     order += [i for i in range(len(profile.projects)) if i not in order]
-    projects = [{"name": profile.projects[i].name, "url": profile.projects[i].url, "start": profile.projects[i].start,
-                 "end": profile.projects[i].end,
-                 "bullets": [b.text for b in profile.projects[i].bullets][:MAX_PROJECT_BULLETS]} for i in order[:MAX_PROJECTS]]
+    # Los logros de cada proyecto van en el orden de relevancia elegido para el aviso, igual que los de cada empleo:
+    # los topes y el recorte quitan desde el final, así que el orden decide qué logro sobrevive.
+    picked = {}
+    for item in sel.get("project_bullets") or []:
+        i = item.get("project_index")
+        if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(profile.projects):
+            picked[i] = _ordered(item.get("bullet_indices"), len(profile.projects[i].bullets))
+    projects = []
+    for i in order[:MAX_PROJECTS]:
+        pr = profile.projects[i]
+        idx = picked.get(i) or list(range(len(pr.bullets)))
+        projects.append({"name": pr.name, "url": pr.url, "start": pr.start, "end": pr.end,
+                         "bullets": [pr.bullets[j].text for j in idx[:MAX_PROJECT_BULLETS]]})
 
     # Solo habilidades técnicas del perfil (nunca `practices`), y nunca la empresa a la que se postula.
     target = {norm_name(company), norm_name(clean_company_name(company))} - {""}
@@ -204,7 +248,8 @@ def build_cv_data(profile: Profile, sel: dict, company: str = "") -> dict:
     corder += [i for i in range(len(profile.certifications)) if i not in corder]
     certifications = [profile.certifications[i].label for i in corder[:MAX_CERTIFICATIONS]]
 
-    return {"format": FORMAT, "company": clean_company_name(company), "why_hire": " ".join((sel.get("why_hire") or "").split()),
+    focus = sel.get("focus") if sel.get("focus") in TRIM_LADDERS else "experience"
+    return {"format": FORMAT, "focus": focus, "company": clean_company_name(company), "why_hire": " ".join((sel.get("why_hire") or "").split()),
             "experience": experience, "projects": projects, "skills": skills, "certifications": certifications}
 
 
@@ -276,8 +321,22 @@ def _cap_project_bullets(d: dict) -> None:
         del p["bullets"][1:]
 
 
+def _cap_secondary_project_bullets(d: dict) -> None:
+    for p in d["projects"][1:]:
+        del p["bullets"][1:]
+
+
 def _cap_recent_bullets(d: dict) -> None:
     del d["experience"][0]["bullets"][3:]
+
+
+def _cap_recent_to_two(d: dict) -> None:
+    del d["experience"][0]["bullets"][2:]
+
+
+def _cap_group_to_one(d: dict) -> None:
+    for e in d["experience"][1:]:
+        del e["bullets"][1:]
 
 
 def _cap_skills(d: dict) -> None:
@@ -301,12 +360,22 @@ def _cap_certifications(d: dict) -> None:
 # Cada lista viene ordenada por relevancia, así que recortar desde el final quita lo menos relevante. Ningún paso
 # quita una empresa.
 TRIM_STEPS = (_cap_project_bullets, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_projects, _cap_certifications)
+# Cuando lo que pide el aviso se demuestra sobre todo con los proyectos, la escalera recorta primero la experiencia
+# y deja los proyectos para el final.
+PROJECT_FOCUS_STEPS = (_cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_certifications, _cap_recent_to_two,
+                       _cap_group_to_one, _cap_secondary_project_bullets, _cap_project_bullets, _cap_projects)
+TRIM_LADDERS = {"experience": TRIM_STEPS, "projects": PROJECT_FOCUS_STEPS}
+
+
+def trim_steps(data: dict) -> tuple:
+    """Escalera de recortes que le corresponde a este CV según su foco."""
+    return TRIM_LADDERS.get(data.get("focus"), TRIM_STEPS)
 
 
 def trim(data: dict, steps: int) -> dict:
-    """Devuelve una copia de `data` con los primeros `steps` recortes de la escalera aplicados."""
+    """Devuelve una copia de `data` con los primeros `steps` recortes de su escalera aplicados."""
     out = copy.deepcopy(data)
-    for step in TRIM_STEPS[:steps]:
+    for step in trim_steps(data)[:steps]:
         step(out)
     return out
 
@@ -403,7 +472,7 @@ def render_one_page(profile: Profile, data: dict, out_path: Path) -> tuple[Path 
     Solo escribe el PDF cuando entra en una página.
     """
     current, pages = data, 0
-    for steps in range(len(TRIM_STEPS) + 1):
+    for steps in range(len(trim_steps(data)) + 1):
         current = trim(data, steps)
         pdf, pages = compile_cv(profile, current)
         if pages == 1:

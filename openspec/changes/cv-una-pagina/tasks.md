@@ -69,6 +69,13 @@
 - [x] 9.4 Compilar un CV mínimo antes de preparar y detener la etapa sin usar el LLM si falla; verificar con tests que no hay llamadas al LLM y que el error aparece entre los errores de la corrida
 - [x] 9.5 Documentar en `README.md` la regeneración y la regla de subir la versión de formato
 
+## 10. Logros de proyectos según el aviso
+
+- [x] 10.1 Agregar a la selección el orden de los logros de cada proyecto y usarlo al armar el CV; verificar con un test que el logro más relevante queda primero y sobrevive al recorte
+- [x] 10.2 Agregar el foco del CV y la escalera que recorta la experiencia antes que los proyectos; verificar con un test cada paso y que un foco desconocido usa la escalera habitual
+- [x] 10.3 Comprobar sin LLM que la selección ordena los logros de los proyectos mostrados, pedirla de nuevo una vez y rechazar el CV si sigue incompleta; verificar con tests el reintento y la derivación a la cola manual
+- [x] 10.4 Subir la versión de formato a 3 y documentar en `README.md` la selección de logros de proyectos
+
 ## Workflow follow-up
 
 - Archivar el cambio cuando el CV de muestra esté revisado.

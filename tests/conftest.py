@@ -131,7 +131,8 @@ def default_responder(system: str, prompt: str, kw: dict) -> dict:
     if "tailor a one-page resume" in s:
         return {"why_hire": "I built voice AI agents for enterprise customers at DevRev, which is what this role does with customers.",
                 "experience_bullets": [{"experience_index": 0, "bullet_indices": [1, 0]}, {"experience_index": 1, "bullet_indices": [0]}],
-                "project_order": [0], "skills": ["AI Agents", "Python", "Kubernetes"], "certification_order": [0]}
+                "project_order": [0], "project_bullets": [{"project_index": i, "bullet_indices": [0]} for i in range(8)],
+                "focus": "experience", "skills": ["AI Agents", "Python", "Kubernetes"], "certification_order": [0]}
     if "strict reviewer" in s:
         return {"approved": True, "problems": [], "unsupported_claims": []}
     if "answer these application form questions" in prompt.lower():

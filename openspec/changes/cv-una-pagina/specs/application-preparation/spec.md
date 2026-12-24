@@ -21,6 +21,21 @@ El CV generado para una oportunidad MUST ocupar exactamente una página. El sist
 - **WHEN** el sistema recorta contenido para llegar a una página
 - **THEN** todas las empresas del perfil siguen apareciendo con sus fechas
 
+### Requirement: Logros de proyectos elegidos para el aviso
+Los logros que el CV muestra de cada proyecto SHALL ser los más relevantes para el aviso, en orden de relevancia, y no los primeros del perfil. Cuando lo que pide el aviso se demuestra sobre todo con los proyectos, el recorte a una página MUST quitar contenido de la experiencia antes que de los proyectos.
+
+#### Scenario: El logro más relevante no es el primero del perfil
+- **WHEN** el logro de un proyecto que mejor responde al aviso no es el primero en el perfil
+- **THEN** ese logro aparece primero en el proyecto y sigue en el CV después de cualquier recorte
+
+#### Scenario: Aviso cuyo requisito principal está en un proyecto
+- **WHEN** la selección indica que los proyectos son la evidencia principal para el aviso y el CV excede una página
+- **THEN** el sistema recorta primero logros de la experiencia, habilidades y certificaciones, y los proyectos recién al final
+
+#### Scenario: La selección no ordena los logros de un proyecto que se muestra
+- **WHEN** la selección no trae el orden de los logros de un proyecto que el CV muestra, incluso después de pedirla de nuevo
+- **THEN** el sistema no usa ese CV para postular, deriva la oportunidad a la cola manual indicando el motivo y lo informa en el reporte
+
 ### Requirement: Sección inicial dirigida a la empresa
 El CV SHALL abrir, inmediatamente después de los datos de contacto, con una sección titulada "Why <empresa> should hire me" con el nombre de la empresa del aviso. Su texto SHALL tener 2 o 3 oraciones que conecten un hecho del perfil con algo que el aviso dice que la empresa busca o valora, y MUST NOT afirmar nada sobre la empresa que el aviso no diga.
 

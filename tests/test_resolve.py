@@ -7,6 +7,9 @@ from jobhunt.http import Http
 from jobhunt.models import RawJob
 from tests.conftest import FakeFiller, make_transport
 from tests.test_delivery import _job
+from jobhunt.prepare.cv import FORMAT as _CV_FORMAT
+
+CURRENT_CV = json.dumps({"format": _CV_FORMAT})  # sigue al generador al subir FORMAT
 
 GH_BOARD = {"jobs": [
     {"id": 101, "title": "Solutions Architect", "location": {"name": "US - Remote"}, "absolute_url": "https://www.acme.io/jobs?gh_jid=101", "content": ""},
@@ -51,7 +54,7 @@ def test_aggregator_job_resolves_to_greenhouse_embed(cfg, conn):
 def test_resolved_job_is_filled_instead_of_manual(cfg, conn):
     job = _job(conn, sid="h2", company="Acme", title="Senior Applied AI Engineer", ats="himalayas",
                apply_url="https://himalayas.app/x")
-    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{\"format\": 2}', 'cv.pdf', 1, 'now')", (job["id"],))
+    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', ?, 'cv.pdf', 1, 'now')", (job["id"], CURRENT_CV))
     conn.commit()
     filler = FakeFiller()
     assert deliver_ats(conn, cfg, None, None, job, filler, http=_http()) == "shadow"

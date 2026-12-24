@@ -1,3 +1,4 @@
+import json
 """Grupo 8: envío con barandas (spec outreach-delivery)."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,6 +16,9 @@ from jobhunt.discovery import start_run, upsert_job
 from jobhunt.models import RawJob
 from jobhunt.state import transition
 from tests.conftest import FIXTURES, FakeFiller, FakeMailer
+from jobhunt.prepare.cv import FORMAT as _CV_FORMAT
+
+CURRENT_CV = json.dumps({"format": _CV_FORMAT})  # sigue al generador al subir FORMAT
 
 
 def _job(conn, sid="1", company="Vapi", **kw):
@@ -166,7 +170,7 @@ def _prepared(conn, tmp_path, sid="1", company="Vapi", ats="ashby", with_email=T
     transition(conn, job["id"], "prepared", "test")
     pdf = tmp_path / f"cv{sid}.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', '{\"format\": 2}', ?, 1, ?)", (job["id"], str(pdf), now_iso()))
+    conn.execute("INSERT INTO materials(job_id, kind, content, path, judge_ok, created_at) VALUES (?, 'cv', ?, ?, 1, ?)", (job["id"], CURRENT_CV, str(pdf), now_iso()))
     conn.execute("INSERT INTO materials(job_id, kind, content, judge_ok, created_at) VALUES (?, 'answers', '[]', 1, ?)", (job["id"], now_iso()))
     if with_email:
         conn.execute("INSERT INTO materials(job_id, kind, content, judge_ok, target, created_at) VALUES (?, 'email', 'Subject: Hi\n\nBody', 1, 'ana@vapi.ai', ?)", (job["id"], now_iso()))
