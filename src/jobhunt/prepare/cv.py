@@ -11,6 +11,7 @@ import logging
 import re
 import shutil
 import tempfile
+from datetime import date
 from pathlib import Path
 
 from jobhunt.llm import LLM, obj
@@ -22,15 +23,18 @@ log = logging.getLogger("jobhunt")
 
 # Versión del formato del CV. Sube cada vez que cambian las reglas de formato o contenido: un CV guardado con otra
 # versión no se envía ni se ofrece para postular a mano, y se vuelve a generar (design D11).
-FORMAT = 3
+FORMAT = 4
 
 # Topes de partida (design D3). La escalera de recortes (TRIM_STEPS) solo actúa si el PDF pasa de una página.
-MAX_RECENT_BULLETS = 4      # puesto o bloque más reciente
-MAX_GROUP_BULLETS = 3       # bloque con varios puestos en la misma empresa
+MAX_RECENT_BULLETS = 5      # puesto o bloque más reciente: es el que más pesa (design D13)
+MAX_GROUP_BULLETS = 3       # bloque con varios puestos en la misma empresa, o puesto anterior que terminó hace poco
 MAX_OTHER_BULLETS = 1       # puestos restantes
+RECENT_YEARS = 1            # un puesto que terminó este año o el anterior todavía cuenta como reciente (design D13)
 MAX_PROJECTS = 2
 MAX_PROJECT_BULLETS = 2
-MAX_SKILLS = 12
+MAX_SKILLS = 12             # una sola línea de Skills
+MAX_GROUPED_SKILLS = 24     # Skills en grupos (perfil con skill_groups): una línea por grupo
+OTHER_SKILLS = "Other"      # línea para lo elegido que no está en ningún grupo
 MAX_CERTIFICATIONS = 3
 WHY_HIRE_MAX_WORDS = 60
 
@@ -46,7 +50,7 @@ SELECTION_SCHEMA = obj(
             "type": "array",
             "items": obj({"project_index": {"type": "integer"}, "bullet_indices": {"type": "array", "items": {"type": "integer"}}}),
         },
-        "focus": {"type": "string", "enum": ["experience", "projects"]},
+        "focus": {"type": "string", "enum": ["experience", "current_role", "projects"]},
         "skills": {"type": "array", "items": {"type": "string"}},
         "certification_order": {"type": "array", "items": {"type": "integer"}},
     }
@@ -69,9 +73,13 @@ SYSTEM = (
     "project where the profile states it (e.g. a region mentioned for one role must not be attached to another). Roles "
     "with a past end date are former roles: use the past tense. Never state or promise availability, start dates, "
     "relocation, salary or visa status. "
+    "For an engineering role (AI, ML, software, backend, data or platform engineering), order each job's bullets so "
+    "that what the candidate designed, built, integrated or deployed comes before pre-sales, consulting, delivery or "
+    "management work, and choose first the skills the posting names or a technical reader would search for: "
+    "languages, frameworks, libraries, models, APIs and cloud services. "
     "`focus` says which section carries the strongest evidence for THIS job and therefore loses content last when "
     "the resume has to be shortened to one page: 'projects' when what the posting requires most is shown mainly by "
-    "the projects, 'experience' otherwise. "
+    "the projects, 'current_role' when it is shown mainly by the most recent job, 'experience' otherwise. "
     "Rules for `why_hire`, each one a reason reviewers reject it: "
     "(a) One voice: first person throughout ('I built...'), never the third person (he, she, his, her) and never the "
     "candidate's name. "
@@ -118,7 +126,7 @@ def group_experience(profile: Profile) -> list[dict]:
             g["bullets"].extend(b.text for b in e.bullets)
         else:
             groups.append({"company": e.company, "position": e.title, "titles": [role], "start": e.start, "end": e.end,
-                           "location": e.location, "bullets": [b.text for b in e.bullets]})
+                           "location": e.location, "url": e.url, "bullets": [b.text for b in e.bullets]})
     return groups
 
 
@@ -157,7 +165,8 @@ def select_content(llm: LLM, profile: Profile, job: dict, feedback: str = "") ->
         "keeps only the first few), project_order with every project index (most relevant first), project_bullets for "
         "EVERY project index (bullet indices ordered most relevant first; the resume keeps only the first one or two), "
         "focus, certification_order "
-        "with every certification index (most relevant first), 10-12 skills (most relevant first) and why_hire."
+        f"with every certification index (most relevant first), 10-{skills_cap(profile)} skills (most relevant first) "
+        "and why_hire."
     )
     if feedback:
         prompt += f"\n\nA reviewer rejected the previous version. Fix these problems:\n{feedback}"
@@ -202,6 +211,39 @@ def clean_company_name(name: str) -> str:
     return out
 
 
+def skills_cap(profile: Profile) -> int:
+    """Tope de habilidades: con grupos entran más, porque cada grupo va en su propia línea."""
+    return MAX_GROUPED_SKILLS if profile.skill_groups else MAX_SKILLS
+
+
+def _is_recent(end: str, today: date | None = None) -> bool:
+    """Puesto actual o que terminó este año o el anterior."""
+    if not end or end.strip().lower() == "present":
+        return True
+    m = re.search(r"\d{4}", end)
+    return bool(m) and int(m.group(0)) >= (today or date.today()).year - RECENT_YEARS
+
+
+def skill_lines(profile: Profile, skills: list[str]) -> list[dict]:
+    """Líneas de la sección Skills. Sin grupos, una sola línea "Skills" en el orden elegido.
+
+    Con grupos, una línea por grupo: los grupos van en el orden de su habilidad más relevante y, dentro de cada uno, en
+    el orden elegido. Lo que no está en ningún grupo va al final, en "Other".
+    """
+    if not profile.skill_groups:
+        return [{"title": "Skills", "items": list(skills)}] if skills else []
+    group_of = {}
+    for group, items in profile.skill_groups.items():
+        for item in items:
+            group_of.setdefault(item.lower(), group)
+    lines: dict[str, list[str]] = {}
+    for s in skills:
+        lines.setdefault(group_of.get(s.lower(), OTHER_SKILLS), []).append(s)
+    other = lines.pop(OTHER_SKILLS, [])
+    out = [{"title": g, "items": items} for g, items in lines.items()]
+    return out + ([{"title": OTHER_SKILLS, "items": other}] if other else [])
+
+
 def _ordered(indices, n: int) -> list[int]:
     seen = [i for i in indices or [] if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n]
     return list(dict.fromkeys(seen))
@@ -217,10 +259,16 @@ def build_cv_data(profile: Profile, sel: dict, company: str = "") -> dict:
             chosen[i] = _ordered(item.get("bullet_indices"), len(groups[i]["bullets"]))
     experience = []
     for i, g in enumerate(groups):  # todas las empresas, en orden cronológico
-        cap = MAX_RECENT_BULLETS if i == 0 else MAX_GROUP_BULLETS if len(g["titles"]) > 1 else MAX_OTHER_BULLETS
+        if i == 0:
+            cap = MAX_RECENT_BULLETS
+        elif len(g["titles"]) > 1 or _is_recent(g["end"]):
+            cap = MAX_GROUP_BULLETS
+        else:
+            cap = MAX_OTHER_BULLETS
         idx = chosen.get(i) or list(range(len(g["bullets"])))
         experience.append({"company": g["company"], "position": g["position"], "titles": g["titles"], "start": g["start"],
-                           "end": g["end"], "location": g["location"], "bullets": [g["bullets"][j] for j in idx[:cap]]})
+                           "end": g["end"], "location": g["location"], "url": g["url"],
+                           "bullets": [g["bullets"][j] for j in idx[:cap]]})
 
     order = _ordered(sel.get("project_order"), len(profile.projects))
     order += [i for i in range(len(profile.projects)) if i not in order]
@@ -242,7 +290,7 @@ def build_cv_data(profile: Profile, sel: dict, company: str = "") -> dict:
     target = {norm_name(company), norm_name(clean_company_name(company))} - {""}
     allowed_skills = {s.lower(): s for s in profile.technical_skills if norm_name(s) not in target}
     skills = [allowed_skills[s.lower()] for s in sel.get("skills") or [] if isinstance(s, str) and s.lower() in allowed_skills]
-    skills = (list(dict.fromkeys(skills)) or list(allowed_skills.values()))[:MAX_SKILLS]
+    skills = (list(dict.fromkeys(skills)) or list(allowed_skills.values()))[:skills_cap(profile)]
 
     corder = _ordered(sel.get("certification_order"), len(profile.certifications))
     corder += [i for i in range(len(profile.certifications)) if i not in corder]
@@ -326,6 +374,10 @@ def _cap_secondary_project_bullets(d: dict) -> None:
         del p["bullets"][1:]
 
 
+def _cap_recent_to_four(d: dict) -> None:
+    del d["experience"][0]["bullets"][4:]
+
+
 def _cap_recent_bullets(d: dict) -> None:
     del d["experience"][0]["bullets"][3:]
 
@@ -340,13 +392,13 @@ def _cap_group_to_one(d: dict) -> None:
 
 
 def _cap_skills(d: dict) -> None:
-    del d["skills"][9:]
+    del d["skills"][len(d["skills"]) * 3 // 4:]  # 12 a 9; 24 a 18
 
 
 def _cap_group_bullets(d: dict) -> None:
+    """Puestos anteriores con más de dos logros (bloque agrupado o puesto reciente): 3 a 2."""
     for e in d["experience"][1:]:
-        if len(e["titles"]) > 1:
-            del e["bullets"][2:]
+        del e["bullets"][2:]
 
 
 def _cap_projects(d: dict) -> None:
@@ -357,14 +409,23 @@ def _cap_certifications(d: dict) -> None:
     del d["certifications"][1:]
 
 
+def _drop_certifications(d: dict) -> None:
+    d["certifications"].clear()
+
+
 # Cada lista viene ordenada por relevancia, así que recortar desde el final quita lo menos relevante. Ningún paso
 # quita una empresa.
-TRIM_STEPS = (_cap_project_bullets, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_projects, _cap_certifications)
+TRIM_STEPS = (_cap_project_bullets, _cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_projects,
+              _cap_certifications, _cap_group_to_one)
 # Cuando lo que pide el aviso se demuestra sobre todo con los proyectos, la escalera recorta primero la experiencia
 # y deja los proyectos para el final.
-PROJECT_FOCUS_STEPS = (_cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_certifications, _cap_recent_to_two,
+PROJECT_FOCUS_STEPS = (_cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_certifications, _cap_recent_to_two,
                        _cap_group_to_one, _cap_secondary_project_bullets, _cap_project_bullets, _cap_projects)
-TRIM_LADDERS = {"experience": TRIM_STEPS, "projects": PROJECT_FOCUS_STEPS}
+# Cuando lo que pide el aviso se demuestra sobre todo con el puesto actual, pierden contenido primero los proyectos, las
+# certificaciones y los puestos anteriores, y el puesto actual queda para el final (design D13).
+CURRENT_ROLE_FOCUS_STEPS = (_cap_project_bullets, _cap_group_bullets, _cap_certifications, _cap_projects, _cap_group_to_one,
+                            _drop_certifications, _cap_skills, _cap_recent_to_four, _cap_recent_bullets)
+TRIM_LADDERS = {"experience": TRIM_STEPS, "current_role": CURRENT_ROLE_FOCUS_STEPS, "projects": PROJECT_FOCUS_STEPS}
 
 
 def trim_steps(data: dict) -> tuple:
@@ -412,9 +473,10 @@ def typst_data(profile: Profile, data: dict) -> dict:
         "company": data["company"],
         "why_hire": data["why_hire"],
         "experience": [{"position": e["position"], "company": e["company"], "location": e["location"],
+                        "url": e.get("url", ""), "url_text": _short_url(e.get("url", "")),
                         "dates": date_range(e["start"], e["end"]), "previous": _previous_titles(e["titles"]),
                         "bullets": e["bullets"]} for e in data["experience"]],
-        "skills": data["skills"],
+        "skills": skill_lines(profile, data["skills"]),
         "languages": ", ".join(f"{l.language} ({l.level.lower()})" for l in profile.languages),
         "projects": [{"name": p["name"], "url": p["url"], "url_text": _short_url(p["url"]),
                       "dates": date_range(p["start"], p["end"]) if p.get("start") else "", "bullets": p["bullets"]}

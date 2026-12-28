@@ -185,3 +185,21 @@ def test_certification_issuer_is_a_separate_field(tmp_path, profile):
     with pytest.raises(ProfileError) as e:
         _load(tmp_path, data)
     assert "issuer" in str(e.value)
+
+
+def test_skill_groups_are_allowed_skills_and_facts(tmp_path):
+    data = _fixture_data()
+    data["skill_groups"] = {"Video generation": ["Seedance", "Kling"], "Backend": ["Python", "Celery"]}
+    p = _load(tmp_path, data)
+    assert p.technical_skills[:5] == ["AI Agents", "Voice AI", "Python", "AWS", "Anthropic Claude"]
+    assert sorted(p.technical_skills[5:]) == ["Celery", "Kling", "Seedance"]  # sin repetir Python
+    assert "Skills (Video generation): Seedance, Kling" in p.facts()
+
+
+@pytest.mark.parametrize("value", ["DevRev", "CertiProf", "Pre-Sales Engineering"])
+def test_a_skill_group_follows_the_same_rules_as_skills(tmp_path, value):
+    data = _fixture_data()
+    data["skill_groups"] = {"Platforms": ["AWS", value]}
+    with pytest.raises(ProfileError) as e:
+        _load(tmp_path, data)
+    assert value in str(e.value)

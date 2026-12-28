@@ -20,6 +20,8 @@ languages:
 # plataformas y dominios técnicos; nunca procesos ni nombres de empresas.
 skills: [AI Agents]
 stack: [Python]
+# Opcional: Skills en grupos, una línea por grupo en el CV (mismas reglas que skills y stack).
+skill_groups: {}   # Video generation: [Seedance, Kling]  /  Engineering & cloud: [Python, AWS]
 # Procesos y formas de trabajo: cuentan como hechos, pero no se listan como habilidad en el CV.
 practices: [Solutions Engineering]
 experience:
@@ -28,6 +30,7 @@ experience:
     start: Jan 2020
     end: Present
     location: Remote
+    url: ""   # opcional: sitio de la empresa o del producto, se muestra al lado del nombre
     bullets:
       - text: Ran technical discovery and PoCs for enterprise customers.
         tags: [presales]
