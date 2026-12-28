@@ -746,8 +746,10 @@ def test_a_previous_role_that_ended_recently_keeps_three_bullets(profile):
     assert [len(e["bullets"]) for e in data["experience"]] == [5, 3, 1]  # actual, reciente, viejo
     from datetime import date
 
-    assert cvmod._is_recent("Present") and cvmod._is_recent(f"Nov {date.today().year - 1}")
-    assert not cvmod._is_recent(f"Nov {date.today().year - 2}") and not cvmod._is_recent("May 2012")
+    assert cvmod._is_recent("Present") and cvmod._is_recent("Nov 2026", today=date(2026, 12, 28))
+    assert cvmod._is_recent("Jan 2026", today=date(2026, 12, 28))  # 11 meses
+    assert not cvmod._is_recent("Jan 2025", today=date(2026, 12, 28))  # 23 meses: Fortra no es reciente
+    assert not cvmod._is_recent("May 2012") and not cvmod._is_recent("2012")
     last = cvmod.trim(data, len(cvmod.TRIM_STEPS))
     assert [len(e["bullets"]) for e in last["experience"]] == [3, 1, 1]  # último recurso: un logro por empresa anterior
 
@@ -783,15 +785,27 @@ def test_current_role_focus_trims_everything_else_before_the_current_job(profile
     assert [shape(cvmod.trim(data, n)) for n in range(len(steps) + 1)] == [
         ([5, 3, 1], [2, 2], 12, 3),
         ([5, 3, 1], [1, 1], 12, 3),   # 1. un logro por proyecto
-        ([5, 2, 1], [1, 1], 12, 3),   # 2. puestos anteriores: 3 a 2
-        ([5, 2, 1], [1, 1], 12, 1),   # 3. una sola certificación
-        ([5, 2, 1], [1], 12, 1),      # 4. un solo proyecto
-        ([5, 1, 1], [1], 12, 1),      # 5. un logro por empresa anterior
-        ([5, 1, 1], [1], 12, 0),      # 6. sin certificaciones
-        ([5, 1, 1], [1], 9, 0),       # 7. habilidades: 12 a 9
-        ([5, 1, 1], [], 9, 0),        # 8. sin proyectos
-        ([4, 1, 1], [], 9, 0),        # 9. recién acá el puesto actual: 5 a 4
-        ([3, 1, 1], [], 9, 0),        # 10. puesto actual: 4 a 3
+        ([5, 1, 1], [1, 1], 12, 3),   # 2. puestos viejos: un logro
+        ([5, 1, 1], [1, 1], 12, 1),   # 3. una sola certificación
+        ([5, 1, 1], [1], 12, 1),      # 4. un solo proyecto
+        ([5, 1, 1], [1], 12, 0),      # 5. sin certificaciones
+        ([5, 1, 1], [], 12, 0),       # 6. sin proyectos
+        ([5, 1, 1], [], 9, 0),        # 7. habilidades: 12 a 9
+        ([5, 1, 1], [], 9, 0),        # 8. puesto anterior reciente: 3 a 2 (acá no hay)
+        ([4, 1, 1], [], 9, 0),        # 9. puesto actual: 5 a 4
+        ([4, 1, 1], [], 9, 0),        # 10. puesto anterior reciente: 2 a 1 (acá no hay)
+        ([3, 1, 1], [], 9, 0),        # 11. puesto actual: 4 a 3
     ]
     assert cvmod.selection_problems(p, {"focus": "current_role", "project_order": [], "project_bullets": [
         {"project_index": i, "bullet_indices": [0]} for i in range(len(p.projects))]}) == []
+
+
+def test_a_recent_previous_role_loses_bullets_after_the_projects(profile):
+    p = _technical_profile(profile)  # actual, anterior reciente (DevRev) y uno viejo (Tango/04)
+    p = p.model_copy(update={"projects": profile.projects})
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "current_role"}, "Mindtech")
+    shapes = [([len(e["bullets"]) for e in d["experience"]], len(d["projects"]))
+              for d in (cvmod.trim(data, n) for n in range(len(cvmod.CURRENT_ROLE_FOCUS_STEPS) + 1))]
+    assert shapes[0] == ([5, 3, 1], len(data["projects"]))
+    assert shapes[6] == ([5, 3, 1], 0) and shapes[7] == ([5, 3, 1], 0)  # sin proyectos, el anterior reciente sigue con 3
+    assert shapes[8] == ([5, 2, 1], 0) and shapes[-1] == ([3, 1, 1], 0)

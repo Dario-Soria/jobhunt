@@ -29,7 +29,7 @@ FORMAT = 4
 MAX_RECENT_BULLETS = 5      # puesto o bloque más reciente: es el que más pesa (design D13)
 MAX_GROUP_BULLETS = 3       # bloque con varios puestos en la misma empresa, o puesto anterior que terminó hace poco
 MAX_OTHER_BULLETS = 1       # puestos restantes
-RECENT_YEARS = 1            # un puesto que terminó este año o el anterior todavía cuenta como reciente (design D13)
+RECENT_MONTHS = 12          # un puesto que terminó hace 12 meses o menos todavía cuenta como reciente (design D13)
 MAX_PROJECTS = 2
 MAX_PROJECT_BULLETS = 2
 MAX_SKILLS = 12             # una sola línea de Skills
@@ -221,12 +221,19 @@ def skills_cap(profile: Profile) -> int:
     return MAX_GROUPED_SKILLS if profile.skill_groups else MAX_SKILLS
 
 
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
 def _is_recent(end: str, today: date | None = None) -> bool:
-    """Puesto actual o que terminó este año o el anterior."""
+    """Puesto actual o que terminó hace RECENT_MONTHS meses o menos. Sin mes ("2012"), cuenta como diciembre."""
     if not end or end.strip().lower() == "present":
         return True
     m = re.search(r"\d{4}", end)
-    return bool(m) and int(m.group(0)) >= (today or date.today()).year - RECENT_YEARS
+    if not m:
+        return False
+    month = next((n for name, n in _MONTHS.items() if name in end.lower()), 12)
+    today = today or date.today()
+    return (today.year - int(m.group(0))) * 12 + today.month - month <= RECENT_MONTHS
 
 
 def skill_lines(profile: Profile, skills: list[str]) -> list[dict]:
@@ -396,6 +403,25 @@ def _cap_group_to_one(d: dict) -> None:
         del e["bullets"][1:]
 
 
+def _cap_old_to_one(d: dict) -> None:
+    """Puestos anteriores que no son recientes: un logro."""
+    for e in d["experience"][1:]:
+        if not _is_recent(e["end"]):
+            del e["bullets"][1:]
+
+
+def _cap_recent_previous_to_two(d: dict) -> None:
+    for e in d["experience"][1:]:
+        if _is_recent(e["end"]):
+            del e["bullets"][2:]
+
+
+def _cap_recent_previous_to_one(d: dict) -> None:
+    for e in d["experience"][1:]:
+        if _is_recent(e["end"]):
+            del e["bullets"][1:]
+
+
 def _cap_skills(d: dict) -> None:
     del d["skills"][len(d["skills"]) * 3 // 4:]  # 12 a 9; 24 a 18
 
@@ -431,9 +457,11 @@ TRIM_STEPS = (_cap_project_bullets, _cap_recent_to_four, _cap_recent_bullets, _c
 PROJECT_FOCUS_STEPS = (_cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_certifications, _cap_recent_to_two,
                        _cap_group_to_one, _cap_secondary_project_bullets, _cap_project_bullets, _cap_projects)
 # Cuando lo que pide el aviso se demuestra sobre todo con el puesto actual, pierden contenido primero los proyectos, las
-# certificaciones y los puestos anteriores, y el puesto actual queda para el final (design D13).
-CURRENT_ROLE_FOCUS_STEPS = (_cap_project_bullets, _cap_group_bullets, _cap_certifications, _cap_projects, _cap_group_to_one,
-                            _drop_certifications, _cap_skills, _drop_projects, _cap_recent_to_four, _cap_recent_bullets)
+# certificaciones y los puestos viejos; un puesto anterior reciente sigue la historia técnica del actual, así que pierde
+# logros recién después de los proyectos, y el puesto actual queda para el final (design D13).
+CURRENT_ROLE_FOCUS_STEPS = (_cap_project_bullets, _cap_old_to_one, _cap_certifications, _cap_projects, _drop_certifications,
+                            _drop_projects, _cap_skills, _cap_recent_previous_to_two, _cap_recent_to_four,
+                            _cap_recent_previous_to_one, _cap_recent_bullets)
 TRIM_LADDERS = {"experience": TRIM_STEPS, "current_role": CURRENT_ROLE_FOCUS_STEPS, "projects": PROJECT_FOCUS_STEPS}
 
 

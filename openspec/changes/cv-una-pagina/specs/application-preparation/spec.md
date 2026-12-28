@@ -37,7 +37,7 @@ Los logros que el CV muestra de cada proyecto SHALL ser los más relevantes para
 - **THEN** el sistema no usa ese CV para postular, deriva la oportunidad a la cola manual indicando el motivo y lo informa en el reporte
 
 ### Requirement: CV para un rol técnico
-Cuando el perfil agrupa sus habilidades, la sección Skills SHALL mostrar una línea por grupo, con los grupos ordenados por la relevancia de sus habilidades para el aviso. El puesto actual SHALL mostrarse como experiencia, con hasta 5 logros, y un puesto anterior que terminó este año o el anterior SHALL mostrar hasta 3. Cuando la evidencia principal para el aviso es el puesto actual, el recorte a una página MUST quitar primero contenido de proyectos, certificaciones, puestos anteriores y habilidades.
+Cuando el perfil agrupa sus habilidades, la sección Skills SHALL mostrar una línea por grupo, con los grupos ordenados por la relevancia de sus habilidades para el aviso. El puesto actual SHALL mostrarse como experiencia, con hasta 5 logros, y un puesto anterior que terminó hace 12 meses o menos SHALL mostrar hasta 3. Cuando la evidencia principal para el aviso es el puesto actual, el recorte a una página MUST quitar primero contenido de proyectos, certificaciones, puestos anteriores y habilidades.
 
 #### Scenario: Perfil con habilidades agrupadas
 - **WHEN** el perfil define grupos de habilidades y la selección elige habilidades de varios grupos
