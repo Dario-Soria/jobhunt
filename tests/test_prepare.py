@@ -766,6 +766,7 @@ def test_engineering_roles_put_built_work_and_searchable_skills_first(cfg, conn,
     cvmod.select_content(LLM(cfg, conn, client=claude), grouped, {"company": "Mindtech", "title": "AI Engineer"})
     call = claude.calls[-1]
     assert "designed, built, integrated or deployed comes before pre-sales" in call["system"]
+    assert "the ones proving those qualifications come first" in call["system"]
     assert "10-24 skills" in json.dumps(call["messages"])
 
 
@@ -788,8 +789,9 @@ def test_current_role_focus_trims_everything_else_before_the_current_job(profile
         ([5, 1, 1], [1], 12, 1),      # 5. un logro por empresa anterior
         ([5, 1, 1], [1], 12, 0),      # 6. sin certificaciones
         ([5, 1, 1], [1], 9, 0),       # 7. habilidades: 12 a 9
-        ([4, 1, 1], [1], 9, 0),       # 8. recién acá el puesto actual: 5 a 4
-        ([3, 1, 1], [1], 9, 0),       # 9. puesto actual: 4 a 3
+        ([5, 1, 1], [], 9, 0),        # 8. sin proyectos
+        ([4, 1, 1], [], 9, 0),        # 9. recién acá el puesto actual: 5 a 4
+        ([3, 1, 1], [], 9, 0),        # 10. puesto actual: 4 a 3
     ]
     assert cvmod.selection_problems(p, {"focus": "current_role", "project_order": [], "project_bullets": [
         {"project_index": i, "bullet_indices": [0]} for i in range(len(p.projects))]}) == []

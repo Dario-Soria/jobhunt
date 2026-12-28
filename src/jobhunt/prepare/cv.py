@@ -73,6 +73,8 @@ SYSTEM = (
     "project where the profile states it (e.g. a region mentioned for one role must not be attached to another). Roles "
     "with a past end date are former roles: use the past tense. Never state or promise availability, start dates, "
     "relocation, salary or visa status. "
+    "When the posting lists mandatory or required qualifications, order each job's bullets so that the ones proving "
+    "those qualifications come first: the resume keeps only the first few. "
     "For an engineering role (AI, ML, software, backend, data or platform engineering), order each job's bullets so "
     "that what the candidate designed, built, integrated or deployed comes before pre-sales, consulting, delivery or "
     "management work, and choose first the skills the posting names or a technical reader would search for: "
@@ -405,6 +407,10 @@ def _cap_projects(d: dict) -> None:
     del d["projects"][1:]
 
 
+def _drop_projects(d: dict) -> None:
+    d["projects"].clear()
+
+
 def _cap_certifications(d: dict) -> None:
     del d["certifications"][1:]
 
@@ -424,7 +430,7 @@ PROJECT_FOCUS_STEPS = (_cap_recent_to_four, _cap_recent_bullets, _cap_skills, _c
 # Cuando lo que pide el aviso se demuestra sobre todo con el puesto actual, pierden contenido primero los proyectos, las
 # certificaciones y los puestos anteriores, y el puesto actual queda para el final (design D13).
 CURRENT_ROLE_FOCUS_STEPS = (_cap_project_bullets, _cap_group_bullets, _cap_certifications, _cap_projects, _cap_group_to_one,
-                            _drop_certifications, _cap_skills, _cap_recent_to_four, _cap_recent_bullets)
+                            _drop_certifications, _cap_skills, _drop_projects, _cap_recent_to_four, _cap_recent_bullets)
 TRIM_LADDERS = {"experience": TRIM_STEPS, "current_role": CURRENT_ROLE_FOCUS_STEPS, "projects": PROJECT_FOCUS_STEPS}
 
 

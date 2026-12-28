@@ -136,7 +136,8 @@ Problema detectado en el screening de Mindtech (Sr AI Engineer, Video Generation
 - Con grupos el tope de habilidades sube a 24; el recorte de habilidades quita la cuarta parte (12 a 9, 24 a 18).
 - Un puesto actual o que terminó este año o el anterior muestra hasta 3 logros aunque no sea el más reciente; el más reciente muestra hasta 5. La escalera de D2 baja el más reciente de 5 a 4 antes de llevarlo a 3, y como último recurso deja un logro por empresa anterior.
 - Un puesto puede tener `url`; el CV la muestra al lado de la empresa, como en los proyectos.
-- Nuevo foco `current_role` para cuando la evidencia principal es el puesto actual: pierden contenido primero los proyectos, las certificaciones (hasta quitarlas) y los puestos anteriores, después las habilidades, y el puesto actual queda para el final.
+- Nuevo foco `current_role` para cuando la evidencia principal es el puesto actual: pierden contenido primero los proyectos, las certificaciones (hasta quitarlas) y los puestos anteriores, después las habilidades, luego se quitan los proyectos, y el puesto actual queda para el final. Probado con el aviso de Mindtech: sin quitar los proyectos antes, el puesto actual perdía el logro de AWS, un requisito obligatorio.
+- El redactor pone primero los logros que prueban los requisitos obligatorios del aviso, porque el recorte quita desde el final.
 - La regla del redactor para roles de ingeniería: primero lo que el candidato diseñó, construyó, integró o desplegó, y en Skills primero lo que el aviso nombra o un técnico buscaría.
 - Sube `FORMAT` a 4.
 
