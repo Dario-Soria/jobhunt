@@ -95,7 +95,10 @@ SYSTEM = (
     "the bullet's wording. "
     "(e) Time: use words like 'earlier', 'previously' or 'currently' only where the dates shown support them. Each "
     "project is independent work with its own role and dates: give it its own sentence and never present it as part "
-    "of a job, or as before or after one, unless its dates say so."
+    "of a job, or as before or after one, unless its dates say so. "
+    "(f) Only people act: never make the role, the job, the posting or the project the subject of something only a "
+    "person does ('This role picks the best model' is wrong). Say what the work requires or what its challenge is "
+    "('A core challenge here is choosing...'), and make the candidate the one who acts."
 )
 
 
