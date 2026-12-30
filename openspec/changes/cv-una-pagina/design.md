@@ -129,6 +129,23 @@ Problema detectado con un aviso de generación de video: el logro que respondía
 
 Qué sigue dependiendo del LLM: cuál logro es el más relevante y cuál es el foco. El código garantiza que la elección exista y que se respete.
 
+### D13. CV para un rol técnico
+Problema detectado en el screening de Mindtech (Sr AI Engineer, Video Generation): el recruiter dijo que el CV no lo convencía para un rol técnico. El trabajo actual (Postty) aparecía como proyecto, la sección Skills no mostraba frameworks, librerías ni modelos de video (un técnico busca con Ctrl+F) y DevRev mostraba un solo logro.
+
+- El perfil acepta `skill_groups`: grupos con nombre ("Video generation", "Engineering & cloud"...). Sus elementos son habilidades permitidas, con las mismas reglas que `skills` y `stack` (ni empresas, ni emisores, ni prácticas). El CV muestra una línea por grupo, con los grupos en el orden de su habilidad más relevante; lo elegido que no está en ningún grupo va en "Other". Sin grupos, una sola línea "Skills" como antes.
+- Con grupos el tope de habilidades sube a 24; el recorte de habilidades quita la cuarta parte (12 a 9, 24 a 18).
+- Un puesto actual o que terminó hace 12 meses o menos muestra hasta 3 logros aunque no sea el más reciente; el más reciente muestra hasta 5. La escalera de D2 baja el más reciente de 5 a 4 antes de llevarlo a 3, y como último recurso deja un logro por empresa anterior.
+- Un puesto puede tener `url`; el CV la muestra al lado de la empresa, como en los proyectos.
+- Nuevo foco `current_role` para cuando la evidencia principal es el puesto actual: pierden contenido primero los proyectos, las certificaciones y los puestos viejos (a un logro), después se quitan certificaciones y proyectos, luego las habilidades; un puesto anterior que terminó hace 12 meses o menos sigue la historia técnica del actual y pierde logros recién al final, junto con el puesto actual. Pedido del recruiter de Mindtech: DevRev con un solo logro se leía como "PM de AI".
+- Lo mismo con el foco `experience` (la escalera por defecto): un puesto anterior reciente conserva sus logros hasta que se quitaron los proyectos y las certificaciones, y los puestos viejos bajan a 2 y a 1 como antes. Visto en el CV para Mercado Libre: la escalera dejaba un proyecto y una certificación y bajaba DevRev, el puesto que más probaba el aviso, a un logro.
+- La escalera recorta en orden y para en el primer paso que entra, y ese paso puede liberar varias líneas (quitar un proyecto, bajar todos los puestos a un logro). Después de entrar, se prueba deshacer cada recorte anterior, del último aplicado (lo más importante) al primero, y se conserva cada uno que sigue entrando en una página. Cuesta hasta una compilación por paso; un recorte que otro posterior ya cubre no se compila.
+- El redactor no pone seguidos dos logros del mismo puesto que digan lo mismo. El juez no lo rechaza: en un bloque agrupado los puestos repiten tareas (Fortra tiene cuatro con logros parecidos) y un rechazo deja al aviso sin CV. Probado con el aviso de Mindtech: sin quitar los proyectos antes, el puesto actual perdía el logro de AWS, un requisito obligatorio.
+- El redactor pone primero los logros que prueban los requisitos obligatorios del aviso, porque el recorte quita desde el final.
+- La regla del redactor para roles de ingeniería: primero lo que el candidato diseñó, construyó, integró o desplegó, y en Skills primero lo que el aviso nombra o un técnico buscaría.
+- Sube `FORMAT` a 4.
+
+Qué cambió en el perfil, no en el código: Postty pasó de proyecto a puesto actual, con logros verificados contra su repositorio.
+
 ## Risks / Trade-offs
 
 - [La fuente no está instalada y Typst usa otra sin avisar, cambiando el corte de página] → la comprobación de D2 corre en la misma máquina que genera el PDF; una fuente faltante es un error de compilación (D1), no un reemplazo silencioso.

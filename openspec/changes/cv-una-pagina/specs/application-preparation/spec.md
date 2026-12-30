@@ -36,6 +36,17 @@ Los logros que el CV muestra de cada proyecto SHALL ser los más relevantes para
 - **WHEN** la selección no trae el orden de los logros de un proyecto que el CV muestra, incluso después de pedirla de nuevo
 - **THEN** el sistema no usa ese CV para postular, deriva la oportunidad a la cola manual indicando el motivo y lo informa en el reporte
 
+### Requirement: CV para un rol técnico
+Cuando el perfil agrupa sus habilidades, la sección Skills SHALL mostrar una línea por grupo, con los grupos ordenados por la relevancia de sus habilidades para el aviso. El puesto actual SHALL mostrarse como experiencia, con hasta 5 logros, y un puesto anterior que terminó hace 12 meses o menos SHALL mostrar hasta 3. Cuando la evidencia principal para el aviso es el puesto actual, el recorte a una página MUST quitar primero contenido de proyectos, certificaciones, puestos anteriores y habilidades.
+
+#### Scenario: Perfil con habilidades agrupadas
+- **WHEN** el perfil define grupos de habilidades y la selección elige habilidades de varios grupos
+- **THEN** el CV muestra una línea por grupo, empezando por el grupo de la habilidad más relevante, y lo que no tiene grupo va en una línea "Other"
+
+#### Scenario: Aviso cuyo requisito principal está en el puesto actual
+- **WHEN** la selección indica que el puesto actual es la evidencia principal y el CV excede una página
+- **THEN** el sistema recorta primero proyectos, certificaciones, puestos anteriores y habilidades, y los logros del puesto actual recién al final
+
 ### Requirement: Sección inicial dirigida a la empresa
 El CV SHALL abrir, inmediatamente después de los datos de contacto, con una sección titulada "Why <empresa> should hire me" con el nombre de la empresa del aviso. Su texto SHALL tener 2 o 3 oraciones que conecten un hecho del perfil con algo que el aviso dice que la empresa busca o valora, y MUST NOT afirmar nada sobre la empresa que el aviso no diga.
 

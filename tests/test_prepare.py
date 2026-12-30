@@ -111,7 +111,7 @@ def test_selection_by_index_maps_to_grouped_bullets(profile):
 def test_initial_caps(profile):
     p = _long_profile(profile)
     data = cvmod.build_cv_data(p, {"skills": [f"Skill {i}" for i in range(20)]})
-    assert [len(e["bullets"]) for e in data["experience"]] == [4, 3, 1]
+    assert [len(e["bullets"]) for e in data["experience"]] == [5, 3, 1]
     assert [e["company"] for e in data["experience"]] == ["DevRev", "Fortra", "Tango/04"]  # todas las empresas
     assert len(data["projects"]) == 2 and all(len(pr["bullets"]) == 2 for pr in data["projects"])
     assert len(data["skills"]) == 12 and len(data["certifications"]) == 3
@@ -149,16 +149,17 @@ def test_project_focus_trims_experience_before_projects(profile):
     steps = cvmod.trim_steps(data)
     assert steps is cvmod.PROJECT_FOCUS_STEPS
     assert [shape(cvmod.trim(data, n)) for n in range(len(steps) + 1)] == [
-        ([4, 3, 1], [2, 2], 12, 3),
-        ([3, 3, 1], [2, 2], 12, 3),   # 1. puesto más reciente: 4 a 3
-        ([3, 3, 1], [2, 2], 9, 3),    # 2. habilidades: 12 a 9
-        ([3, 2, 1], [2, 2], 9, 3),    # 3. bloque agrupado: 3 a 2
-        ([3, 2, 1], [2, 2], 9, 1),    # 4. una sola certificación
-        ([2, 2, 1], [2, 2], 9, 1),    # 5. puesto más reciente: 3 a 2
-        ([2, 1, 1], [2, 2], 9, 1),    # 6. un logro por empresa anterior
-        ([2, 1, 1], [2, 1], 9, 1),    # 7. recién acá los proyectos: un logro en el menos relevante
-        ([2, 1, 1], [1, 1], 9, 1),    # 8. un logro por proyecto
-        ([2, 1, 1], [1], 9, 1),       # 9. un solo proyecto
+        ([5, 3, 1], [2, 2], 12, 3),
+        ([4, 3, 1], [2, 2], 12, 3),   # 1. puesto más reciente: 5 a 4
+        ([3, 3, 1], [2, 2], 12, 3),   # 2. puesto más reciente: 4 a 3
+        ([3, 3, 1], [2, 2], 9, 3),    # 3. habilidades: 12 a 9
+        ([3, 2, 1], [2, 2], 9, 3),    # 4. puestos anteriores: 3 a 2
+        ([3, 2, 1], [2, 2], 9, 1),    # 5. una sola certificación
+        ([2, 2, 1], [2, 2], 9, 1),    # 6. puesto más reciente: 3 a 2
+        ([2, 1, 1], [2, 2], 9, 1),    # 7. un logro por empresa anterior
+        ([2, 1, 1], [2, 1], 9, 1),    # 8. recién acá los proyectos: un logro en el menos relevante
+        ([2, 1, 1], [1, 1], 9, 1),    # 9. un logro por proyecto
+        ([2, 1, 1], [1], 9, 1),       # 10. un solo proyecto
     ]
     last = cvmod.trim(data, len(steps))
     assert [e["company"] for e in last["experience"]] == ["DevRev", "Fortra", "Tango/04"]  # nunca quita una empresa
@@ -419,15 +420,21 @@ def test_trim_ladder_steps(profile):
                 len(d["skills"]), len(d["certifications"]))
 
     assert [shape(cvmod.trim(data, n)) for n in range(len(cvmod.TRIM_STEPS) + 1)] == [
-        ([4, 3, 1], [2, 2], 12, 3),
-        ([4, 3, 1], [1, 1], 12, 3),   # 1. un logro por proyecto
-        ([3, 3, 1], [1, 1], 12, 3),   # 2. puesto más reciente: 4 a 3
-        ([3, 3, 1], [1, 1], 9, 3),    # 3. habilidades: 12 a 9
-        ([3, 2, 1], [1, 1], 9, 3),    # 4. bloque agrupado: 3 a 2
-        ([3, 2, 1], [1], 9, 3),       # 5. un solo proyecto
-        ([3, 2, 1], [1], 9, 1),       # 6. una sola certificación
+        ([5, 3, 1], [2, 2], 12, 3),
+        ([5, 3, 1], [1, 1], 12, 3),   # 1. un logro por proyecto
+        ([4, 3, 1], [1, 1], 12, 3),   # 2. puesto más reciente: 5 a 4
+        ([3, 3, 1], [1, 1], 12, 3),   # 3. puesto más reciente: 4 a 3
+        ([3, 3, 1], [1, 1], 9, 3),    # 4. habilidades: 12 a 9
+        ([3, 2, 1], [1, 1], 9, 3),    # 5. puestos anteriores que no son recientes: 3 a 2
+        ([3, 2, 1], [1], 9, 3),       # 6. un solo proyecto
+        ([3, 2, 1], [1], 9, 1),       # 7. una sola certificación
+        ([3, 2, 1], [1], 9, 0),       # 8. sin certificaciones
+        ([3, 1, 1], [1], 9, 0),       # 9. un logro por puesto anterior que no es reciente
+        ([3, 1, 1], [], 9, 0),        # 10. sin proyectos
+        ([3, 1, 1], [], 9, 0),        # 11. puesto anterior reciente: 3 a 2 (acá no hay)
+        ([3, 1, 1], [], 9, 0),        # 12. puesto anterior reciente: 2 a 1 (acá no hay)
     ]
-    assert shape(data) == ([4, 3, 1], [2, 2], 12, 3)  # trim no modifica el original
+    assert shape(data) == ([5, 3, 1], [2, 2], 12, 3)  # trim no modifica el original
     last = cvmod.trim(data, len(cvmod.TRIM_STEPS))
     assert [e["company"] for e in last["experience"]] == ["DevRev", "Fortra", "Tango/04"]  # nunca quita una empresa
     assert last["experience"][0]["bullets"] == data["experience"][0]["bullets"][:3]  # recorta desde el final
@@ -681,3 +688,159 @@ def test_run_reports_a_broken_cv_toolchain(cfg, conn, monkeypatch):
     conn.close()
     out = run(cfg, stages={"prepare"}, send_digest=False, llm_client=FakeClaude(default_responder))
     assert any(e["stage"] == "preparación" and "typst" in e["error"] for e in out["errors"])
+
+
+# ---- CV para un rol técnico: Skills en grupos, puesto anterior reciente y link de la empresa (design D13)
+
+def _technical_profile(profile):
+    """Perfil con un puesto actual, uno que terminó hace poco y uno viejo, y Skills en grupos."""
+    from datetime import date
+
+    from jobhunt.profile import Experience, Fact
+
+    year = date.today().year
+    current = Experience(company="Acme Video", title="Co-founder & AI Engineer", start=f"Feb {year - 1}", end="Present",
+                         location="Remote", url="https://www.acmevideo.example",
+                         bullets=[Fact(text=f"Built video model routing step {j}.") for j in range(6)])
+    recent = profile.experience[0].model_copy(update={"end": f"Nov {year}",
+                                                      "bullets": [Fact(text=f"Built agent integration {j}.") for j in range(5)]})
+    old = Experience(company="Tango/04", title="Technical Consultant", start="2007", end="May 2012", location="Argentina",
+                     bullets=[Fact(text=f"Delivered monitoring implementation {j}.") for j in range(3)])
+    groups = {"Backend": ["Python", "Celery", "PostgreSQL"], "Video generation": ["Seedance", "Kling", "Veo"],
+              "Cloud": ["AWS", "Docker"]}
+    return profile.model_copy(update={"experience": [current, recent, old], "skill_groups": groups})
+
+
+def test_skills_are_printed_one_line_per_group_in_relevance_order(profile, tmp_path):
+    p = _technical_profile(profile)
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "skills": ["Seedance", "Python", "Kling", "AI Agents", "AWS", "Celery"]}, "Mindtech")
+    assert data["skills"] == ["Seedance", "Python", "Kling", "AI Agents", "AWS", "Celery"]  # plano para el juez
+    assert cvmod.skill_lines(p, data["skills"]) == [
+        {"title": "Video generation", "items": ["Seedance", "Kling"]},  # el grupo de la habilidad más relevante va primero
+        {"title": "Backend", "items": ["Python", "Celery"]},
+        {"title": "Cloud", "items": ["AWS"]},
+        {"title": "Other", "items": ["AI Agents"]},  # elegida pero sin grupo
+    ]
+    pdf, _, _ = cvmod.render_one_page(p, data, tmp_path / "cv.pdf")
+    skills = _pdf_text(pdf).split("SKILLS")[1].split("PROJECTS")[0]
+    for line in ("Video generation: Seedance, Kling", "Backend: Python, Celery", "Cloud: AWS", "Other: AI Agents"):
+        assert line in skills
+    assert cvmod.unsupported_cv_facts(p, data) == []
+
+
+def test_without_groups_skills_stay_on_one_line(profile):
+    assert cvmod.skill_lines(profile, ["Python", "AWS"]) == [{"title": "Skills", "items": ["Python", "AWS"]}]
+    assert cvmod.skill_lines(profile, []) == []
+
+
+def test_grouped_skills_allow_more_items(profile):
+    many = [f"Tool {i}" for i in range(30)]
+    flat = profile.model_copy(update={"stack": many})
+    grouped = profile.model_copy(update={"skill_groups": {"Tools": many}})
+    assert len(cvmod.build_cv_data(flat, {"skills": many})["skills"]) == 12
+    data = cvmod.build_cv_data(grouped, {"skills": many})
+    assert len(data["skills"]) == 24
+    assert len(cvmod.trim(data, 4)["skills"]) == 18  # el recorte de habilidades quita la cuarta parte
+    assert cvmod.skills_cap(grouped) == 24 and cvmod.skills_cap(flat) == 12
+
+
+def test_a_previous_role_that_ended_recently_keeps_three_bullets(profile):
+    p = _technical_profile(profile)
+    data = cvmod.build_cv_data(p, {"why_hire": WHY}, "Mindtech")
+    assert [len(e["bullets"]) for e in data["experience"]] == [5, 3, 1]  # actual, reciente, viejo
+    from datetime import date
+
+    assert cvmod._is_recent("Present") and cvmod._is_recent("Nov 2026", today=date(2026, 12, 28))
+    assert cvmod._is_recent("Jan 2026", today=date(2026, 12, 28))  # 11 meses
+    assert not cvmod._is_recent("Jan 2025", today=date(2026, 12, 28))  # 23 meses: Fortra no es reciente
+    assert not cvmod._is_recent("May 2012") and not cvmod._is_recent("2012")
+    last = cvmod.trim(data, len(cvmod.TRIM_STEPS))
+    assert [len(e["bullets"]) for e in last["experience"]] == [3, 1, 1]  # último recurso: un logro por empresa anterior
+
+
+def test_company_link_is_shown_next_to_the_name(profile, tmp_path):
+    p = _technical_profile(profile)
+    pdf, _, _ = cvmod.render_one_page(p, cvmod.build_cv_data(p, {"why_hire": WHY}, "Mindtech"), tmp_path / "cv.pdf")
+    text = _pdf_text(pdf)
+    assert "Acme Video | acmevideo.example" in text
+    assert "DevRev |" not in text  # sin url, solo el nombre
+
+
+def test_engineering_roles_put_built_work_and_searchable_skills_first(cfg, conn, profile):
+    claude = FakeClaude(default_responder)
+    grouped = profile.model_copy(update={"skill_groups": {"Video generation": ["Seedance"]}})
+    cvmod.select_content(LLM(cfg, conn, client=claude), grouped, {"company": "Mindtech", "title": "AI Engineer"})
+    call = claude.calls[-1]
+    assert "designed, built, integrated or deployed comes before pre-sales" in call["system"]
+    assert "the ones proving those qualifications come first" in call["system"]
+    assert "10-24 skills" in json.dumps(call["messages"])
+
+
+def test_current_role_focus_trims_everything_else_before_the_current_job(profile):
+    p = _long_profile(profile)
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "current_role", "skills": [f"Skill {i}" for i in range(20)]}, "Vapi")
+
+    def shape(d):
+        return ([len(e["bullets"]) for e in d["experience"]], [len(pr["bullets"]) for pr in d["projects"]],
+                len(d["skills"]), len(d["certifications"]))
+
+    steps = cvmod.trim_steps(data)
+    assert steps is cvmod.CURRENT_ROLE_FOCUS_STEPS
+    assert [shape(cvmod.trim(data, n)) for n in range(len(steps) + 1)] == [
+        ([5, 3, 1], [2, 2], 12, 3),
+        ([5, 3, 1], [1, 1], 12, 3),   # 1. un logro por proyecto
+        ([5, 1, 1], [1, 1], 12, 3),   # 2. puestos viejos: un logro
+        ([5, 1, 1], [1, 1], 12, 1),   # 3. una sola certificación
+        ([5, 1, 1], [1], 12, 1),      # 4. un solo proyecto
+        ([5, 1, 1], [1], 12, 0),      # 5. sin certificaciones
+        ([5, 1, 1], [], 12, 0),       # 6. sin proyectos
+        ([5, 1, 1], [], 9, 0),        # 7. habilidades: 12 a 9
+        ([5, 1, 1], [], 9, 0),        # 8. puesto anterior reciente: 3 a 2 (acá no hay)
+        ([4, 1, 1], [], 9, 0),        # 9. puesto actual: 5 a 4
+        ([4, 1, 1], [], 9, 0),        # 10. puesto anterior reciente: 2 a 1 (acá no hay)
+        ([3, 1, 1], [], 9, 0),        # 11. puesto actual: 4 a 3
+    ]
+    assert cvmod.selection_problems(p, {"focus": "current_role", "project_order": [], "project_bullets": [
+        {"project_index": i, "bullet_indices": [0]} for i in range(len(p.projects))]}) == []
+
+
+def test_a_recent_previous_role_loses_bullets_after_the_projects(profile):
+    p = _technical_profile(profile)  # actual, anterior reciente (DevRev) y uno viejo (Tango/04)
+    p = p.model_copy(update={"projects": profile.projects})
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "current_role"}, "Mindtech")
+    shapes = [([len(e["bullets"]) for e in d["experience"]], len(d["projects"]))
+              for d in (cvmod.trim(data, n) for n in range(len(cvmod.CURRENT_ROLE_FOCUS_STEPS) + 1))]
+    assert shapes[0] == ([5, 3, 1], len(data["projects"]))
+    assert shapes[6] == ([5, 3, 1], 0) and shapes[7] == ([5, 3, 1], 0)  # sin proyectos, el anterior reciente sigue con 3
+    assert shapes[8] == ([5, 2, 1], 0) and shapes[-1] == ([3, 1, 1], 0)
+
+
+def test_with_experience_focus_a_recent_previous_role_outlasts_projects_and_certifications(profile):
+    p = _technical_profile(profile).model_copy(update={"projects": profile.projects})  # actual, DevRev reciente, Tango/04
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "experience"}, "Mercado Libre")
+    shapes = [([len(e["bullets"]) for e in d["experience"]], len(d["projects"]), len(d["certifications"]))
+              for d in (cvmod.trim(data, n) for n in range(len(cvmod.TRIM_STEPS) + 1))]
+    assert shapes[0][0] == [5, 3, 1]
+    gone = next(i for i, (_, projects, certs) in enumerate(shapes) if projects == 0 and certs == 0)
+    assert all(bullets[1] == 3 for bullets, _, _ in shapes[:gone + 1])  # DevRev conserva sus 3 logros hasta acá
+    assert shapes[-1][0] == [3, 1, 1]
+
+
+def test_after_trimming_the_cv_gets_back_what_still_fits(profile, tmp_path, monkeypatch):
+    p = _technical_profile(profile).model_copy(update={"projects": profile.projects})
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "experience"}, "Mercado Libre")
+
+    def size(d):  # una "página" de juguete: cada logro, proyecto y certificación ocupa una línea
+        return (sum(len(e["bullets"]) for e in d["experience"]) + len(d["certifications"])
+                + sum(1 + len(pr["bullets"]) for pr in d["projects"]))
+
+    sizes = [size(cvmod.trim(data, n)) for n in range(len(cvmod.TRIM_STEPS) + 1)]
+    # Un paso que libera dos líneas o más cuando a la página le faltaba una sola deja lugar libre.
+    n = next(i for i in range(1, len(sizes)) if sizes[i - 1] - sizes[i] >= 2)
+    limit = sizes[n] + 1
+    monkeypatch.setattr(cvmod, "compile_cv", lambda _p, d: (b"%PDF", 1 if size(d) <= limit else 2))
+
+    pdf, used, pages = cvmod.render_one_page(p, data, tmp_path / "cv.pdf")
+    assert pages == 1 and pdf is not None
+    assert size(used) == limit  # recuperó la línea que sobraba
+    assert cvmod.unsupported_cv_facts(p, used) == []

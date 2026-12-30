@@ -43,7 +43,9 @@ LIMITS = {
         "the opening section; (e) the Skills line lists anything that is not a technology, tool, language, platform or "
         "technical domain: a company name, a process, a methodology, a soft skill or a job function, naming each item. "
         "Bullets and certifications are copied from the profile: do not reject them for being generic, and do not ask for "
-        "the opening section to mention more of them."
+        "the opening section to mention more of them. Also reject if (f) the opening section makes the role, job, "
+        "posting or project the subject of something only a person does (for example 'This role picks the best "
+        "model'), quoting it."
     ),
 }
 

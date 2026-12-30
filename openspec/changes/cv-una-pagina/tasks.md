@@ -76,6 +76,19 @@
 - [x] 10.3 Comprobar sin LLM que la selección ordena los logros de los proyectos mostrados, pedirla de nuevo una vez y rechazar el CV si sigue incompleta; verificar con tests el reintento y la derivación a la cola manual
 - [x] 10.4 Subir la versión de formato a 3 y documentar en `README.md` la selección de logros de proyectos
 
+## 11. CV para un rol técnico
+
+- [x] 11.1 Aceptar `skill_groups` en el perfil con las mismas reglas que `skills` y mostrar una línea por grupo en el CV; verificar con tests el orden de los grupos, la línea "Other" y el tope de 24
+- [x] 11.2 Mostrar hasta 3 logros de un puesto anterior reciente y hasta 5 del más reciente, con la escalera ajustada; verificar con tests cada paso
+- [x] 11.3 Agregar `url` al puesto y mostrarla al lado de la empresa; verificar con un test sobre el PDF
+- [x] 11.4 Agregar el foco `current_role` y su escalera; verificar con un test cada paso
+- [x] 11.5 Agregar al redactor la regla para roles de ingeniería; verificar con un test del prompt
+- [x] 11.6 Subir la versión de formato a 4 y documentar en `README.md` y `profile.example.yaml`
+- [x] 11.7 Con los focos `experience` y `current_role`, que un puesto anterior reciente pierda logros recién sin proyectos ni certificaciones; verificar con tests cada escalera
+- [x] 11.8 Después del primer paso que entra, devolver lo recortado que sigue entrando, del recorte más importante al menos importante; verificar con un test de página de juguete
+- [x] 11.9 Prohibirle al redactor dos logros seguidos del mismo puesto que digan lo mismo y a la sección inicial que el puesto actúe; verificar con tests de los prompts
+- [x] 11.10 Subir la versión de formato a 5 para que los CV pendientes se regeneren con estas reglas
+
 ## Workflow follow-up
 
 - Archivar el cambio cuando el CV de muestra esté revisado.

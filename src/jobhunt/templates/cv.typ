@@ -29,7 +29,7 @@
 #for e in d.experience {
   job(
     position: e.position,
-    institution: e.company,
+    institution: if e.url != "" [#e.company | #link(e.url)[#e.url_text]] else [#e.company],
     location: e.location,
     date: e.dates,
     description: [
@@ -41,7 +41,7 @@
 
 #sectionsep
 #section("Skills")
-#oneline-title-item(title: "Skills", content: d.skills.join(", "))
+#for line in d.skills { oneline-title-item(title: line.title, content: line.items.join(", ")) }
 #if d.languages != "" { oneline-title-item(title: "Languages", content: d.languages) }
 
 #if d.projects.len() > 0 [

@@ -121,3 +121,22 @@ def test_third_person_in_cv_opening_triggers_the_single_rewrite(cfg, conn, profi
     text, v, attempts = generate_with_judge(gen, lambda t: Verdict(True), "cv")
     assert attempts == 2 and v.approved and "he built" not in text
     assert "one voice" in seen[1]
+
+
+def test_opening_section_never_makes_the_role_act(cfg, conn, profile):
+    from jobhunt.prepare import cv as cvmod
+
+    assert "Only people act" in cvmod.SYSTEM and "'This role picks the best model' is wrong" in cvmod.SYSTEM
+    claude = FakeClaude(default_responder)
+    judgemod.judge(LLM(cfg, conn, client=claude), profile, {"company": "X", "title": "AI Engineer"}, "cv", "Opening section: x")
+    assert "the subject of something only a person does" in claude.calls[-1]["messages"][0]["content"]
+
+
+def test_bullets_of_one_job_never_repeat_the_same_point(cfg, conn, profile):
+    from jobhunt.prepare import cv as cvmod
+
+    assert "never put two bullets that make the same point next to each other" in cvmod.SYSTEM
+    # El juez no lo rechaza: los puestos de un mismo bloque suelen repetir tareas, y un rechazo deja al aviso sin CV.
+    claude = FakeClaude(default_responder)
+    judgemod.judge(LLM(cfg, conn, client=claude), profile, {"company": "X", "title": "Tech Lead"}, "cv", "Opening section: x")
+    assert "make the same point" not in claude.calls[-1]["messages"][0]["content"]

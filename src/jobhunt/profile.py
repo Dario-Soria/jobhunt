@@ -38,6 +38,7 @@ class Experience(BaseModel):
     start: str
     end: str = "Present"
     location: str = ""
+    url: str = ""  # sitio de la empresa o del producto; el CV lo muestra al lado del nombre
     bullets: list[Fact] = Field(default_factory=list)
 
 
@@ -126,6 +127,9 @@ class Profile(BaseModel):
     # formularios, emails) pero nunca se listan como habilidad; en el CV se ven en los logros.
     skills: list[str] = Field(default_factory=list)
     stack: list[str] = Field(default_factory=list)
+    # Grupos de la sección Skills ("Video generation", "Backend"...): el CV muestra una línea por grupo, para que quien
+    # lee encuentre de un vistazo modelos, frameworks y nube. Sus elementos también son habilidades permitidas.
+    skill_groups: dict[str, list[str]] = Field(default_factory=dict)
     practices: list[str] = Field(default_factory=list)
     experience: list[Experience]
     projects: list[Project] = Field(default_factory=list)
@@ -157,13 +161,14 @@ class Profile(BaseModel):
         employers = {norm_name(e.company): e.company for e in self.experience}
         employers.update({norm_name(re.sub(r"\s*\(.*?\)", "", e.company)): e.company for e in self.experience})
         issuers = {norm_name(c.issuer): c.issuer for c in self.certifications if c.issuer.strip()}
-        for field_name in ("skills", "stack"):
-            for item in getattr(self, field_name):
-                if norm_name(item) in employers:
-                    raise ValueError(f"{field_name}: '{item}' es una empresa donde trabajaste, no una habilidad")
-                if norm_name(item) in issuers:
-                    raise ValueError(f"{field_name}: '{item}' es el emisor de una certificación, no una habilidad")
-        overlap = {norm_name(x) for x in self.practices} & {norm_name(x) for x in self.skills + self.stack}
+        listed = [("skills", item) for item in self.skills] + [("stack", item) for item in self.stack]
+        listed += [(f"skill_groups.{group}", item) for group, items in self.skill_groups.items() for item in items]
+        for field_name, item in listed:
+            if norm_name(item) in employers:
+                raise ValueError(f"{field_name}: '{item}' es una empresa donde trabajaste, no una habilidad")
+            if norm_name(item) in issuers:
+                raise ValueError(f"{field_name}: '{item}' es el emisor de una certificación, no una habilidad")
+        overlap = {norm_name(x) for x in self.practices} & {norm_name(item) for _, item in listed}
         if overlap:
             dup = [x for x in self.practices if norm_name(x) in overlap]
             raise ValueError(f"practices: {', '.join(dup)} también está en skills o stack; dejalo en un solo lugar")
@@ -172,19 +177,21 @@ class Profile(BaseModel):
     @property
     def technical_skills(self) -> list[str]:
         """Lo que el CV puede listar en Skills, sin repetidos."""
-        return list(dict.fromkeys(self.skills + self.stack))
+        grouped = [item for items in self.skill_groups.values() for item in items]
+        return list(dict.fromkeys(self.skills + self.stack + grouped))
 
     def facts(self) -> list[str]:
         """Todos los hechos verificables del perfil, en texto plano (para el juez)."""
         out = [self.summary, f"Headline: {self.headline}", f"Location: {self.location} ({self.timezone})"]
         for e in self.experience:
-            out.append(f"{e.title} at {e.company} ({e.start} - {e.end}, {e.location})")
+            out.append(f"{e.title} at {e.company} ({e.start} - {e.end}, {e.location})" + (f" ({e.url})" if e.url else ""))
             out.extend(f"[{e.company}] {b.text}" for b in e.bullets)
         for p in self.projects:
             out.append(f"Project {p.name} ({p.url}) - {p.role}; stack: {', '.join(p.stack)}")
             out.extend(f"[{p.name}] {b.text}" for b in p.bullets)
         out.append("Skills: " + ", ".join(self.skills))
         out.append("Stack: " + ", ".join(self.stack))
+        out.extend(f"Skills ({group}): " + ", ".join(items) for group, items in self.skill_groups.items() if items)
         if self.practices:
             out.append("Practices: " + ", ".join(self.practices))
         out.extend(f"Education: {e}" for e in self.education)
