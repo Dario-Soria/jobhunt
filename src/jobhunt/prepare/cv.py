@@ -23,7 +23,7 @@ log = logging.getLogger("jobhunt")
 
 # Versión del formato del CV. Sube cada vez que cambian las reglas de formato o contenido: un CV guardado con otra
 # versión no se envía ni se ofrece para postular a mano, y se vuelve a generar (design D11).
-FORMAT = 4
+FORMAT = 5
 
 # Topes de partida (design D3). La escalera de recortes (TRIM_STEPS) solo actúa si el PDF pasa de una página.
 MAX_RECENT_BULLETS = 5      # puesto o bloque más reciente: es el que más pesa (design D13)
@@ -73,6 +73,9 @@ SYSTEM = (
     "project where the profile states it (e.g. a region mentioned for one role must not be attached to another). Roles "
     "with a past end date are former roles: use the past tense. Never state or promise availability, start dates, "
     "relocation, salary or visa status. "
+    "Within one job, never put two bullets that make the same point next to each other (for example two that both say "
+    "the candidate led a team): the second must add evidence the first does not, such as the technology, the scale "
+    "or the result. "
     "When the posting lists mandatory or required qualifications, order each job's bullets so that the ones proving "
     "those qualifications come first: the resume keeps only the first few. "
     "For an engineering role (AI, ML, software, backend, data or platform engineering), order each job's bullets so "
@@ -403,6 +406,13 @@ def _cap_group_to_one(d: dict) -> None:
         del e["bullets"][1:]
 
 
+def _cap_old_to_two(d: dict) -> None:
+    """Puestos anteriores que no son recientes (un bloque agrupado): 3 a 2."""
+    for e in d["experience"][1:]:
+        if not _is_recent(e["end"]):
+            del e["bullets"][2:]
+
+
 def _cap_old_to_one(d: dict) -> None:
     """Puestos anteriores que no son recientes: un logro."""
     for e in d["experience"][1:]:
@@ -450,8 +460,12 @@ def _drop_certifications(d: dict) -> None:
 
 # Cada lista viene ordenada por relevancia, así que recortar desde el final quita lo menos relevante. Ningún paso
 # quita una empresa.
-TRIM_STEPS = (_cap_project_bullets, _cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_projects,
-              _cap_certifications, _cap_group_to_one)
+# Un puesto anterior que terminó hace 12 meses o menos es experiencia tan vigente como el actual: pierde logros recién
+# cuando ya no quedan proyectos ni certificaciones (design D13). Con un solo logro, DevRev se leía como "PM de AI".
+# Con este foco la experiencia es la prueba: un logro de un puesto viejo pesa más que una certificación.
+TRIM_STEPS = (_cap_project_bullets, _cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_old_to_two, _cap_projects,
+              _cap_certifications, _drop_certifications, _cap_old_to_one, _drop_projects, _cap_recent_previous_to_two,
+              _cap_recent_previous_to_one)
 # Cuando lo que pide el aviso se demuestra sobre todo con los proyectos, la escalera recorta primero la experiencia
 # y deja los proyectos para el final.
 PROJECT_FOCUS_STEPS = (_cap_recent_to_four, _cap_recent_bullets, _cap_skills, _cap_group_bullets, _cap_certifications, _cap_recent_to_two,
@@ -472,9 +486,14 @@ def trim_steps(data: dict) -> tuple:
 
 def trim(data: dict, steps: int) -> dict:
     """Devuelve una copia de `data` con los primeros `steps` recortes de su escalera aplicados."""
-    out = copy.deepcopy(data)
-    for step in trim_steps(data)[:steps]:
-        step(out)
+    return apply_steps(data, range(steps))
+
+
+def apply_steps(data: dict, indices) -> dict:
+    """Copia de `data` con los recortes de su escalera de esos índices aplicados, en orden."""
+    ladder, out = trim_steps(data), copy.deepcopy(data)
+    for i in sorted(indices):
+        ladder[i](out)
     return out
 
 
@@ -575,6 +594,7 @@ def render_one_page(profile: Profile, data: dict, out_path: Path) -> tuple[Path 
         current = trim(data, steps)
         pdf, pages = compile_cv(profile, current)
         if pages == 1:
+            current, pdf = _refill(profile, data, steps, current, pdf)
             out_path = Path(out_path)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_bytes(pdf)
@@ -582,6 +602,25 @@ def render_one_page(profile: Profile, data: dict, out_path: Path) -> tuple[Path 
                 log.info("CV recortado %d paso(s) para entrar en una página: %s", steps, out_path.name)
             return out_path, current, 1
     return None, current, pages
+
+
+def _refill(profile: Profile, data: dict, steps: int, current: dict, pdf: bytes) -> tuple[dict, bytes]:
+    """Devuelve lo recortado que todavía entra en la página (design D13).
+
+    La escalera recorta en orden y se detiene en el primer paso que entra, así que el último recorte puede dejar
+    lugar libre. Se prueba deshacer cada recorte anterior, del más importante (el último aplicado) al menos
+    importante, y se conserva cada uno que siga entrando en una página. El último paso no se prueba: sin él no entraba.
+    """
+    applied = set(range(steps))
+    for k in reversed(range(steps - 1)):
+        candidate = apply_steps(data, applied - {k})
+        if candidate == current:
+            continue  # un recorte posterior ya quita lo mismo
+        candidate_pdf, pages = compile_cv(profile, candidate)
+        if pages == 1:
+            applied.discard(k)
+            current, pdf = candidate, candidate_pdf
+    return current, pdf
 
 
 def cv_filename(profile: Profile, job: dict) -> str:

@@ -84,6 +84,10 @@
 - [x] 11.4 Agregar el foco `current_role` y su escalera; verificar con un test cada paso
 - [x] 11.5 Agregar al redactor la regla para roles de ingeniería; verificar con un test del prompt
 - [x] 11.6 Subir la versión de formato a 4 y documentar en `README.md` y `profile.example.yaml`
+- [x] 11.7 Con los focos `experience` y `current_role`, que un puesto anterior reciente pierda logros recién sin proyectos ni certificaciones; verificar con tests cada escalera
+- [x] 11.8 Después del primer paso que entra, devolver lo recortado que sigue entrando, del recorte más importante al menos importante; verificar con un test de página de juguete
+- [x] 11.9 Prohibirle al redactor dos logros seguidos del mismo puesto que digan lo mismo y a la sección inicial que el puesto actúe; verificar con tests de los prompts
+- [x] 11.10 Subir la versión de formato a 5 para que los CV pendientes se regeneren con estas reglas
 
 ## Workflow follow-up
 

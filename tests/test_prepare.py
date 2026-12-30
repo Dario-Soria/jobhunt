@@ -425,10 +425,14 @@ def test_trim_ladder_steps(profile):
         ([4, 3, 1], [1, 1], 12, 3),   # 2. puesto más reciente: 5 a 4
         ([3, 3, 1], [1, 1], 12, 3),   # 3. puesto más reciente: 4 a 3
         ([3, 3, 1], [1, 1], 9, 3),    # 4. habilidades: 12 a 9
-        ([3, 2, 1], [1, 1], 9, 3),    # 5. puestos anteriores: 3 a 2
+        ([3, 2, 1], [1, 1], 9, 3),    # 5. puestos anteriores que no son recientes: 3 a 2
         ([3, 2, 1], [1], 9, 3),       # 6. un solo proyecto
         ([3, 2, 1], [1], 9, 1),       # 7. una sola certificación
-        ([3, 1, 1], [1], 9, 1),       # 8. último recurso: un logro por empresa anterior
+        ([3, 2, 1], [1], 9, 0),       # 8. sin certificaciones
+        ([3, 1, 1], [1], 9, 0),       # 9. un logro por puesto anterior que no es reciente
+        ([3, 1, 1], [], 9, 0),        # 10. sin proyectos
+        ([3, 1, 1], [], 9, 0),        # 11. puesto anterior reciente: 3 a 2 (acá no hay)
+        ([3, 1, 1], [], 9, 0),        # 12. puesto anterior reciente: 2 a 1 (acá no hay)
     ]
     assert shape(data) == ([5, 3, 1], [2, 2], 12, 3)  # trim no modifica el original
     last = cvmod.trim(data, len(cvmod.TRIM_STEPS))
@@ -809,3 +813,34 @@ def test_a_recent_previous_role_loses_bullets_after_the_projects(profile):
     assert shapes[0] == ([5, 3, 1], len(data["projects"]))
     assert shapes[6] == ([5, 3, 1], 0) and shapes[7] == ([5, 3, 1], 0)  # sin proyectos, el anterior reciente sigue con 3
     assert shapes[8] == ([5, 2, 1], 0) and shapes[-1] == ([3, 1, 1], 0)
+
+
+def test_with_experience_focus_a_recent_previous_role_outlasts_projects_and_certifications(profile):
+    p = _technical_profile(profile).model_copy(update={"projects": profile.projects})  # actual, DevRev reciente, Tango/04
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "experience"}, "Mercado Libre")
+    shapes = [([len(e["bullets"]) for e in d["experience"]], len(d["projects"]), len(d["certifications"]))
+              for d in (cvmod.trim(data, n) for n in range(len(cvmod.TRIM_STEPS) + 1))]
+    assert shapes[0][0] == [5, 3, 1]
+    gone = next(i for i, (_, projects, certs) in enumerate(shapes) if projects == 0 and certs == 0)
+    assert all(bullets[1] == 3 for bullets, _, _ in shapes[:gone + 1])  # DevRev conserva sus 3 logros hasta acá
+    assert shapes[-1][0] == [3, 1, 1]
+
+
+def test_after_trimming_the_cv_gets_back_what_still_fits(profile, tmp_path, monkeypatch):
+    p = _technical_profile(profile).model_copy(update={"projects": profile.projects})
+    data = cvmod.build_cv_data(p, {"why_hire": WHY, "focus": "experience"}, "Mercado Libre")
+
+    def size(d):  # una "página" de juguete: cada logro, proyecto y certificación ocupa una línea
+        return (sum(len(e["bullets"]) for e in d["experience"]) + len(d["certifications"])
+                + sum(1 + len(pr["bullets"]) for pr in d["projects"]))
+
+    sizes = [size(cvmod.trim(data, n)) for n in range(len(cvmod.TRIM_STEPS) + 1)]
+    # Un paso que libera dos líneas o más cuando a la página le faltaba una sola deja lugar libre.
+    n = next(i for i in range(1, len(sizes)) if sizes[i - 1] - sizes[i] >= 2)
+    limit = sizes[n] + 1
+    monkeypatch.setattr(cvmod, "compile_cv", lambda _p, d: (b"%PDF", 1 if size(d) <= limit else 2))
+
+    pdf, used, pages = cvmod.render_one_page(p, data, tmp_path / "cv.pdf")
+    assert pages == 1 and pdf is not None
+    assert size(used) == limit  # recuperó la línea que sobraba
+    assert cvmod.unsupported_cv_facts(p, used) == []

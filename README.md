@@ -183,7 +183,7 @@ LinkedIn viene prendido (`sources.linkedin: true`). El agente lee la **búsqueda
 
 Sigue la guía de [Silver.dev](https://docs.silver.dev/interview-ready/consiguiendo-entrevistas/preparando-el-cv) (cambio [`cv-una-pagina`](openspec/changes/cv-una-pagina/)):
 
-- **Una sola página, siempre.** Se compila, se cuentan las páginas y, si sobra, se recorta lo menos relevante para el aviso (nunca una empresa). Si ni así entra, no se usa: la postulación va a la cola manual con el motivo "el CV no entra en una página" y aparece en el resumen diario.
+- **Una sola página, siempre.** Se compila, se cuentan las páginas y, si sobra, se recorta lo menos relevante para el aviso (nunca una empresa). Si ni así entra, no se usa: la postulación va a la cola manual con el motivo "el CV no entra en una página" y aparece en el resumen diario. Después de recortar, vuelve a poner lo recortado que todavía entra, empezando por lo más importante, para que no quede lugar libre al pie.
 - **Abre con "Why <empresa> should hire me"**: 2 o 3 oraciones (hasta 60 palabras) que conectan un hecho del perfil con algo que el aviso dice que la empresa busca. El juez rechaza el texto si serviría para otra empresa.
 - **Puestos seguidos en una misma empresa van en un solo bloque**, con los cargos anteriores en una línea. En `profile.yaml` siguen separados, porque los formularios los piden así.
 - **Topes:** 2 proyectos y 3 certificaciones como máximo, elegidos según el aviso.
